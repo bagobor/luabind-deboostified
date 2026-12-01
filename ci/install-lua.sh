@@ -4,7 +4,7 @@
 #   ci/install-lua.sh <5.x.y | luajit> <work-dir>
 #
 # PUC Lua releases are checked against their published SHA-256 and built with
-# ci/lua/CMakeLists.txt. "luajit" builds the head of LuaJIT's v2.1 branch
+# ci/puc-lua/CMakeLists.txt. "luajit" builds the head of LuaJIT's v2.1 branch
 # (LuaJIT publishes no numbered releases). On Windows, run it from a shell
 # with the MSVC environment set up.
 #
@@ -38,7 +38,9 @@ if [ "$version" = luajit ]; then
 	git clone --quiet --depth 1 --branch v2.1 https://github.com/LuaJIT/LuaJIT.git "$src"
 	echo "LuaJIT v2.1 at $(git -C "$src" log -1 --format='%h (%cs)')" >&2
 	if [ "$windows" = 1 ]; then
-		(cd "$src/src" && cmd //c "msvcbuild.bat static")
+		# Git Bash's /usr/bin/link would shadow the MSVC linker.
+		msvc_bin=$(dirname "$(command -v cl)")
+		(cd "$src/src" && PATH="$msvc_bin:$PATH" cmd //c "msvcbuild.bat static")
 		include_dir=$src/src
 		library=$src/src/lua51.lib
 	else
@@ -66,7 +68,7 @@ else
 		exit 1
 	fi
 	tar -xzf "$tarball" -C "$work"
-	cmake -S "$here/lua" -B "$work/build" -DLUA_SOURCE_DIR="$work/lua-$version" \
+	cmake -S "$here/puc-lua" -B "$work/build" -DLUA_SOURCE_DIR="$work/lua-$version" \
 		-DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_BUILD_TYPE=Release >/dev/null
 	cmake --build "$work/build" --config Release --target install >/dev/null
 	include_dir=$prefix/include
