@@ -75,20 +75,23 @@ namespace luabind
 
 			push_arguments<PolicyList, 1>(L, std::forward<Args>(args)...);
 
-			bool error = false;
-			if(fn(L, sizeof...(Args), 1)) {
+			const bool failed = fn(L, sizeof...(Args), 1) != 0;
+			if(failed) {
 				assert(lua_gettop(L) == top - m_params + 1);
 				call_error(L);
-				error = true;
 			}
 			// pops the return values from the function call
 			stack_pop pop(L, lua_gettop(L) - top + m_params);
-
-			if(error) return Ret{};
+#ifdef LUABIND_NO_EXCEPTIONS
+			if(failed) return failed_call_result<Ret>();
+#endif
 
 			specialized_converter_policy_n<0, PolicyList, Ret, lua_to_cpp> converter;
 			if(converter.match(L, decorate_type_t<Ret>(), -1) < 0) {
 				cast_error<Ret>(L);
+#ifdef LUABIND_NO_EXCEPTIONS
+				return failed_call_result<Ret>();
+#endif
 			}
 
 			return converter.to_cpp(L, decorate_type_t<Ret>(), -1);
@@ -125,21 +128,26 @@ namespace luabind
 				int top = lua_gettop(L);
 
 				push_arguments<PolicyList, 1>(L, std::forward<Args>(args)...);
-				bool error = false;
-				if(Function(L, sizeof...(Args), 1)) {
+
+				const bool failed = Function(L, sizeof...(Args), 1) != 0;
+				if(failed) {
 					if(Function == &detail::pcall) {
 						assert(lua_gettop(L) == static_cast<int>(top - NumParams + 1));
 					}
 					call_error(L);
-					error = true;
 				}
 				// pops the return values from the function call
 				stack_pop pop(L, lua_gettop(L) - top + NumParams);
-				if(error) return Ret{};
+#ifdef LUABIND_NO_EXCEPTIONS
+				if(failed) return failed_call_result<Ret>();
+#endif
 
 				specialized_converter_policy_n<0, PolicyList, Ret, lua_to_cpp> converter;
 				if(converter.match(L, decorate_type_t<Ret>(), -1) < 0) {
 					cast_error<Ret>(L);
+#ifdef LUABIND_NO_EXCEPTIONS
+					return failed_call_result<Ret>();
+#endif
 				}
 
 				return converter.to_cpp(L, decorate_type_t<Ret>(), -1);

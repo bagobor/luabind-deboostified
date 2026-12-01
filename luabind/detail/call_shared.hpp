@@ -22,48 +22,70 @@
 
 #ifndef LUABIND_CALL_SHARED_HPP_INCLUDED
 #define LUABIND_CALL_SHARED_HPP_INCLUDED
-#include <iostream>
+#include <cassert>
+#include <cstdio>
+#include <exception>
+#include <type_traits>
+
+#include <luabind/lua_include.hpp>
+#include <luabind/error.hpp>
 
 namespace luabind {
 	namespace detail {
 
+		// Called when lua_pcall (or the user pcall callback) reported an error;
+		// the error message is on top of the stack. With exceptions this
+		// throws luabind::error. Without exceptions it reports the error
+		// through the callback set by set_error_callback(), or prints it to
+		// stderr when none is set, and returns so the caller can recover
+		// (useful for live script reloading).
 		inline void call_error(lua_State* L)
 		{
-			const char* error = lua_tostring(L, -1);
 #ifndef LUABIND_NO_EXCEPTIONS
 			throw luabind::error(L);
 #else
-			error_callback_fun e = get_error_callback();
-			if(e) e(L);
-
-			std::cout << "Lua error: " << error << std::endl;
-			return;
-
-
-			assert(0 && "the lua function threw an error and exceptions are disabled."
-				" If you want to handle the error you can use luabind::set_error_callback()");
-			std::terminate();
+			if(error_callback_fun e = get_error_callback()) {
+				e(L);
+			} else {
+				const char* message = lua_tostring(L, -1);
+				std::fprintf(stderr, "luabind: Lua error: %s\n", message ? message : "(error object is not a string)");
+			}
 #endif
 		}
 
+		// Called when the value returned from Lua cannot be converted to T.
+		// Same reporting rules as call_error().
 		template<typename T>
 		void cast_error(lua_State* L)
 		{
-			const char* error = lua_tostring(L, -1);
 #ifndef LUABIND_NO_EXCEPTIONS
 			throw cast_failed(L, typeid(T));
 #else
-			cast_failed_callback_fun e = get_cast_failed_callback();
-			if(e) e(L, typeid(T));
-
-			std::cout << "Lua type cast error: " << error << std::endl;
-			return;
-
-			assert(0 && "the lua function's return value could not be converted."
-				" If you want to handle the error you can use luabind::set_error_callback()");
-			std::terminate();
+			if(cast_failed_callback_fun e = get_cast_failed_callback()) {
+				e(L, typeid(T));
+			} else {
+				std::fprintf(stderr, "luabind: cannot convert Lua %s to %s\n",
+					lua_typename(L, lua_type(L, -1)), typeid(T).name());
+			}
 #endif
 		}
+
+#ifdef LUABIND_NO_EXCEPTIONS
+		// Value returned from a call into Lua that failed (see call_error()
+		// and cast_error()). There is nothing sensible to return for types
+		// that cannot be value-initialized, such as references.
+		template<typename Ret>
+		Ret failed_call_result()
+		{
+			if constexpr(std::is_default_constructible<Ret>::value) {
+				return Ret{};
+			} else {
+				assert(0 && "a call into Lua failed, exceptions are disabled and the return type"
+					" cannot be default constructed");
+				std::terminate();
+			}
+		}
+#endif
 
 		template< typename... Args >
 		void expand_hack(Args... /*args*/)

@@ -60,7 +60,12 @@
 // multiple lua states and use coroutines, but only
 // one of your real threads may run lua code.
 
-#define LUABIND_NO_EXCEPTIONS
+// LUABIND_NO_EXCEPTIONS
+// This fork defines it by default; define LUABIND_USE_EXCEPTIONS (for the
+// library and every file that includes luabind) to build with exceptions.
+#if !defined(LUABIND_NO_EXCEPTIONS) && !defined(LUABIND_USE_EXCEPTIONS)
+# define LUABIND_NO_EXCEPTIONS
+#endif
 // this define will disable all usage of try, catch and throw in
 // luabind. This will in many cases disable runtime-errors, such
 // as invalid casts, when calling lua-functions that fails or

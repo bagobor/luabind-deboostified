@@ -56,6 +56,13 @@ set(TESTS
 	virtual_inheritance
 	yield)
 
+# The suite above reports failures through luabind::error, which only exists
+# when luabind is built with exceptions. The no-exceptions build (the default)
+# runs the tests for its own error reporting instead.
+if(LUABIND_NO_EXCEPTIONS)
+	set(TESTS no_exceptions)
+endif()
+
 add_library(test_main STATIC main.cpp)
 
 foreach(test ${TESTS})

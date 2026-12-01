@@ -74,17 +74,24 @@ namespace luabind
 				specialized_converter_policy_n<Indices, PolicyList, typename unwrapped<Args>::type, cpp_to_lua>().to_lua(L, unwrapped<Args>::get(std::forward<Args>(args))), 0)...
 			};
 
-			if(pcall(L, sizeof...(Args)+1, 1))
+			const bool failed = pcall(L, sizeof...(Args)+1, 1) != 0;
+			if(failed)
 			{
 				assert(lua_gettop(L) == top + 1);
 				call_error(L);
 			}
 			// pops the return values from the function
 			stack_pop pop(L, lua_gettop(L) - top);
+#ifdef LUABIND_NO_EXCEPTIONS
+			if(failed) return failed_call_result<R>();
+#endif
 
 			specialized_converter_policy_n<0, PolicyList, R, lua_to_cpp> converter;
 			if(converter.match(L, decorate_type_t<R>(), -1) < 0) {
 				cast_error<R>(L);
+#ifdef LUABIND_NO_EXCEPTIONS
+				return failed_call_result<R>();
+#endif
 			}
 
 			return converter.to_cpp(L, decorate_type_t<R>(), -1);

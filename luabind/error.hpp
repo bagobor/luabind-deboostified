@@ -30,9 +30,7 @@
 #include <luabind/lua_state_fwd.hpp>
 #include <string>
 
-#ifndef LUABIND_NO_EXCEPTIONS
 #include <luabind/typeid.hpp>
-#endif
 
 namespace luabind
 {

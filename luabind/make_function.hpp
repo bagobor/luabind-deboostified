@@ -47,6 +47,7 @@ namespace luabind {
 				detail::format_signature(L, function, Signature());
 			}
 
+#ifndef LUABIND_NO_EXCEPTIONS
 			static bool invoke_defer(lua_State* L, function_object_impl* impl, invoke_context& ctx, int& results)
 			{
 				bool exception_caught = false;
@@ -65,6 +66,7 @@ namespace luabind {
 
 				return exception_caught;
 			}
+#endif
 
 			static int entry_point(lua_State* L)
 			{
