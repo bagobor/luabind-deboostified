@@ -1,11 +1,15 @@
 luabind
 =======
-Currently, at least the following compilers are supported:
-- MSVC 2015 (up from 2013 update 3 since we've introduced light constexpr usage)
-- Clang/LLVM 3.6.0
-- G++ 4.9
+Requires a C++17 compiler (tested with Apple Clang 21) and Lua 5.1, 5.2, 5.3 or 5.4
+(tested with 5.1.5, 5.3.6 and 5.4.7).
 
-If you can confirm support on another platform, please let me know!
+This fork builds with `LUABIND_NO_EXCEPTIONS` by default: a failed call into Lua is
+reported through `luabind::set_error_callback()` / `set_cast_failed_callback()` (or
+printed to stderr when no callback is set) and returns a value-initialized result,
+so the host keeps running, for example after reloading a broken script. To use C++
+exceptions instead, configure with `-DLUABIND_NO_EXCEPTIONS=OFF`, or define
+`LUABIND_USE_EXCEPTIONS` for the library and every file that includes luabind.
+Most of the test suite needs exceptions; the default build runs `test_no_exceptions`.
 
 Create Lua bindings for your C++ code easily - my improvements
 - Variadic templates.
