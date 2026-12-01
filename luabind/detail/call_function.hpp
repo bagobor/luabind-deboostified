@@ -110,6 +110,17 @@ namespace luabind
 		template<typename Ret, typename PolicyList, typename IndexList, unsigned int NumParams, int(*Function)(lua_State*, int, int), bool IsVoid = std::is_void<Ret>::value>
 		struct call_function_struct;
 
+		// Reports a failed call and returns how many values to pop. In
+		// no-exceptions builds the error callback may pop the error object or
+		// push values, so count what is left above the error object's slot.
+		inline int report_call_error(lua_State* L)
+		{
+			int const base = lua_gettop(L) - 1;
+			call_error(L);
+			int const left = lua_gettop(L) - base;
+			return left > 0 ? left : 0;
+		}
+
 		template<typename Ret, typename PolicyList, unsigned int NumParams, int(*Function)(lua_State*, int, int), unsigned int... Indices >
 		struct call_function_struct< Ret, PolicyList, meta::index_list<Indices...>, NumParams, Function, true /* void */ >
 		{
@@ -125,11 +136,9 @@ namespace luabind
 				if(Function == &detail::pcall) {
 					assert(!LUABIND_DEBUG_STACK || lua_gettop(L) == static_cast<int>(top - NumParams + (failed ? 1 : 0)));
 				}
-				if(failed) {
-					call_error(L);
-				}
+				int const error_values = failed ? report_call_error(L) : 0;
 				// pops the return values from the function call
-				stack_pop pop(L, Function == &detail::pcall ? (failed ? 1 : 0) : lua_gettop(L) - top + NumParams);
+				stack_pop pop(L, Function == &detail::pcall ? error_values : lua_gettop(L) - top + NumParams);
 			}
 		};
 
@@ -147,11 +156,9 @@ namespace luabind
 				if(Function == &detail::pcall) {
 					assert(!LUABIND_DEBUG_STACK || lua_gettop(L) == static_cast<int>(top - NumParams + 1));
 				}
-				if(failed) {
-					call_error(L);
-				}
+				int const error_values = failed ? report_call_error(L) : 0;
 				// pops the return values from the function call
-				stack_pop pop(L, Function == &detail::pcall ? 1 : lua_gettop(L) - top + NumParams);
+				stack_pop pop(L, Function == &detail::pcall ? (failed ? error_values : 1) : lua_gettop(L) - top + NumParams);
 #ifdef LUABIND_NO_EXCEPTIONS
 				if(failed) return failed_call_result<Ret>();
 #endif
