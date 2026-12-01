@@ -34,7 +34,7 @@ namespace luabind {
 			throw luabind::error(L);
 #else
 			error_callback_fun e = get_error_callback();
-			if (e) e(L);
+			if(e) e(L);
 
 			std::cout << "Lua error: " << error << std::endl;
 			return;
@@ -54,7 +54,7 @@ namespace luabind {
 			throw cast_failed(L, typeid(T));
 #else
 			cast_failed_callback_fun e = get_cast_failed_callback();
-			if (e) e(L, typeid(T));
+			if(e) e(L, typeid(T));
 
 			std::cout << "Lua type cast error: " << error << std::endl;
 			return;
@@ -62,11 +62,11 @@ namespace luabind {
 			assert(0 && "the lua function's return value could not be converted."
 				" If you want to handle the error you can use luabind::set_error_callback()");
 			std::terminate();
-#endif	
+#endif
 		}
 
 		template< typename... Args >
-		void expand_hack(Args... args)
+		void expand_hack(Args... /*args*/)
 		{}
 
 	}
