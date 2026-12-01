@@ -7,6 +7,8 @@
 #include <luabind/luabind.hpp>
 #include <luabind/iterator_policy.hpp>
 #include <luabind/detail/crtp_iterator.hpp>
+#include <iterator>
+#include <type_traits>
 
 struct container
 {
@@ -99,3 +101,12 @@ void test_main(lua_State* L)
     assert(container::iterator::alive == 0);
 }
 
+
+// basic_iterator must expose standard iterator traits.
+static_assert(std::is_same<
+	std::iterator_traits<luabind::iterator>::iterator_category,
+	std::forward_iterator_tag>::value, "luabind::iterator is a forward iterator");
+static_assert(std::is_same<
+	std::iterator_traits<luabind::iterator>::value_type,
+	luabind::adl::iterator_proxy<luabind::detail::basic_access>>::value,
+	"luabind::iterator dereferences to an iterator_proxy");

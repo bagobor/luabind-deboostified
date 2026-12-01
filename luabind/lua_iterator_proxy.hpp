@@ -140,7 +140,7 @@ namespace luabind {
 
 		template<class AccessPolicy>
 		class basic_iterator :
-			public detail::crtp_iterator< basic_iterator<AccessPolicy>, adl::iterator_proxy<AccessPolicy>, std::forward_iterator_tag, adl::iterator_proxy<AccessPolicy> >
+			public detail::crtp_iterator< basic_iterator<AccessPolicy>, std::forward_iterator_tag, adl::iterator_proxy<AccessPolicy>, adl::iterator_proxy<AccessPolicy> >
 		{
 		public:
 			basic_iterator()
