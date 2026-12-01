@@ -6,6 +6,7 @@
 #define LUABIND_META_HPP_INCLUDED
 
 #include <tuple>
+#include <initializer_list>
 
 namespace luabind {
 	namespace meta {
