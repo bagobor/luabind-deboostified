@@ -15,6 +15,7 @@
 
 #include <cstring>
 #include <memory>
+#include <stdexcept>
 #include <string>
 
 #ifndef LUABIND_NO_EXCEPTIONS
@@ -54,6 +55,16 @@ namespace {
 		return {};
 	}
 
+	void throws_std()
+	{
+		throw std::runtime_error("thrown from C++");
+	}
+
+	void throws_other()
+	{
+		throw 42;
+	}
+
 } // namespace
 
 void test_main(lua_State* L)
@@ -62,7 +73,9 @@ void test_main(lua_State* L)
 
 	module(L)[
 		class_<item, no_bases, std::shared_ptr<item>>("item"),
-		def("no_item", &no_item)
+		def("no_item", &no_item),
+		def("throws_std", &throws_std),
+		def("throws_other", &throws_other)
 	];
 
 	run(L,
@@ -117,12 +130,30 @@ void test_main(lua_State* L)
 		"assert(no_item() == nil)\n");
 	TEST_CHECK(lua_gettop(L) == top);
 
+	// A C++ exception from a bound function becomes a Lua error instead of
+	// unwinding through Lua's frames.
+	run(L,
+		"for i = 1, 500 do\n"
+		"  local ok, msg = pcall(throws_std)\n"
+		"  assert(not ok and msg:find('thrown from C%+%+'), msg)\n"
+		"  ok, msg = pcall(throws_other)\n"
+		"  assert(not ok and msg:find('unknown C%+%+ exception'), msg)\n"
+		"end\n");
+	TEST_CHECK(lua_gettop(L) == top);
+
+	// A failed object_cast reports through the cast-failed callback and
+	// returns a value-initialized result instead of terminating.
+	run(L, "not_a_number = {}\n");
+	TEST_CHECK(object_cast<int>(globals(L)["not_a_number"]) == 0);
+	TEST_CHECK(cast_failed_calls == 2);
+	TEST_CHECK(lua_gettop(L) == top);
+
 	// Without callbacks the error is printed to stderr; the call still returns.
 	set_error_callback(nullptr);
 	set_cast_failed_callback(nullptr);
 	TEST_CHECK(call_function<int>(L, "fails") == 0);
 	TEST_CHECK(call_function<int>(L, "returns_string") == 0);
 	TEST_CHECK(error_calls == 4);
-	TEST_CHECK(cast_failed_calls == 1);
+	TEST_CHECK(cast_failed_calls == 2);
 	TEST_CHECK(lua_gettop(L) == top);
 }

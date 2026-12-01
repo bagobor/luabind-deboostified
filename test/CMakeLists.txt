@@ -21,6 +21,7 @@ set(TESTS
 	create_in_thread
 	def_from_base
 	dynamic_type
+	error_paths
 	exception_handlers
 	exceptions
 	extend_class_in_lua

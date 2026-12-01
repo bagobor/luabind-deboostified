@@ -49,9 +49,11 @@ namespace luabind {
 				else
 					throw;
 			}
-			catch(error const&)
+			catch(error const& e)
 			{
-				// is always thrown in the context where an error message was already pushed to the lua stack.
+				// luabind::error took the message off the stack when it was
+				// constructed; put it back for lua_error().
+				lua_pushstring(L, e.what());
 			}
 			catch(std::logic_error const& e)
 			{

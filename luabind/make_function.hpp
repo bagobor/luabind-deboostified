@@ -11,6 +11,8 @@
 #include <luabind/detail/deduce_signature.hpp>
 #include <luabind/detail/format_signature.hpp>
 
+#include <exception>
+
 namespace luabind {
 
 	namespace detail
@@ -81,11 +83,33 @@ namespace luabind {
 				bool exception_caught = invoke_defer(L, impl, ctx, results);
 				if(exception_caught) lua_error(L);
 # else
+#  if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+				// Even without luabind's exception support, a bound function may
+				// throw. Letting it unwind through the Lua frames above would
+				// skip Lua's cleanup and corrupt the state, so turn it into a
+				// Lua error here.
+				bool exception_caught = false;
+				try {
+#  endif
 #ifndef LUABIND_NO_INTERNAL_TAG_ARGUMENTS
 				results = invoke(L, *impl, ctx, impl->f, Signature(), InjectorList());
 #else
 				results = invoke<InjectorList, Signature>(L, *impl, ctx, impl->f);
 #endif
+#  if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+				}
+				catch(std::exception const& e) {
+					exception_caught = true;
+					lua_pushfstring(L, "std::exception: '%s'", e.what());
+				}
+				catch(...) {
+					exception_caught = true;
+					lua_pushstring(L, "unknown C++ exception");
+				}
+				// lua_error is called outside the handler so no C++ exception
+				// object is alive when it longjmps.
+				if(exception_caught) lua_error(L);
+#  endif
 # endif
 				if(!ctx) {
 					ctx.format_error(L, impl);

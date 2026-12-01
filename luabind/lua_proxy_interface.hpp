@@ -5,6 +5,7 @@
 #include <luabind/detail/call_function.hpp>
 #include <luabind/detail/push_to_lua.hpp>
 #include <ostream>
+#include <string>
 
 #if LUA_VERSION_NUM < 502
 # define lua_compare(L, index1, index2, fn) fn(L, index1, index2)
@@ -15,6 +16,53 @@
 #endif
 
 namespace luabind {
+
+	namespace detail {
+
+		// Converts the value at stack index 1 the way tostring() does and
+		// returns it. Run through lua_pcall: a __tostring metamethod may raise
+		// an error, which must not longjmp through C++ frames.
+		inline int to_display_string_protected(lua_State* L)
+		{
+#if LUA_VERSION_NUM >= 502
+			luaL_tolstring(L, 1, NULL);
+#else
+			if(!luaL_callmeta(L, 1, "__tostring")) {
+				switch(lua_type(L, 1)) {
+				case LUA_TNUMBER:
+				case LUA_TSTRING:  lua_pushvalue(L, 1); break;
+				case LUA_TBOOLEAN: lua_pushstring(L, lua_toboolean(L, 1) ? "true" : "false"); break;
+				case LUA_TNIL:     lua_pushliteral(L, "nil"); break;
+				default:           lua_pushfstring(L, "%s: %p", luaL_typename(L, 1), lua_topointer(L, 1)); break;
+				}
+			}
+			else if(!lua_isstring(L, -1)) {
+				return luaL_error(L, "'__tostring' must return a string");
+			}
+#endif
+			return 1;
+		}
+
+		// The value at index as Lua's tostring() would show it. lua_tostring()
+		// alone returns NULL for tables, functions, booleans and userdata.
+		// If __tostring fails, the result describes the error instead.
+		inline std::string to_display_string(lua_State* L, int index)
+		{
+			int const abs = index < 0 ? lua_gettop(L) + index + 1 : index;
+			lua_pushcfunction(L, &to_display_string_protected);
+			lua_pushvalue(L, abs);
+			bool const ok = lua_pcall(L, 1, 1, 0) == 0;
+			std::size_t len = 0;
+			char const* p = lua_tolstring(L, -1, &len);
+			std::string result(p ? p : "", p ? len : 0);
+			lua_pop(L, 1);
+			if(!ok) {
+				result = "(error in __tostring: " + (p ? result : std::string("non-string error")) + ")";
+			}
+			return result;
+		}
+
+	} // namespace detail
 
 	namespace adl {
 
@@ -117,11 +165,7 @@ namespace luabind {
 				static_cast<ValueWrapper const&>(v));
 			detail::stack_pop pop(interpreter, 1);
 			lua_proxy_traits<ValueWrapper>::unwrap(interpreter, static_cast<ValueWrapper const&>(v));
-			char const* p = lua_tostring(interpreter, -1);
-			std::size_t len = lua_rawlen(interpreter, -1);
-			os.write(p, len);
-			//std::copy(p, p+len, std::ostream_iterator<char>(os));
-			return os;
+			return os << detail::to_display_string(interpreter, -1);
 		}
 
 
@@ -190,9 +234,7 @@ namespace luabind {
 		lua_State* interpreter = lua_proxy_traits<ValueWrapper>::interpreter(static_cast<ValueWrapper const&>(v));
 		detail::stack_pop pop(interpreter, 1);
 		lua_proxy_traits<ValueWrapper>::unwrap(interpreter, static_cast<ValueWrapper const&>(v));
-		char const* p = lua_tostring(interpreter, -1);
-		std::size_t len = lua_rawlen(interpreter, -1);
-		return std::string(p, len);
+		return detail::to_display_string(interpreter, -1);
 	}
 
 	namespace detail
@@ -224,14 +266,11 @@ namespace luabind {
 #ifndef LUABIND_NO_EXCEPTIONS
 				throw cast_failed(interpreter, type_info);
 #else
-				cast_failed_callback_fun e = get_cast_failed_callback();
-				if(e) e(interpreter, type_info);
-
-				assert(0 && "object_cast failed. If you want to handle this error use "
-					"luabind::set_error_callback()");
-				std::terminate();
+				// same reporting as a failed call_function result
+				cast_error<T>(interpreter);
+				(void)type_info;
+				return failed_call_result<T>();
 #endif
-				//return *(typename std::remove_reference<T>::type*)0; //DEAD CODE!
 			}
 		};
 

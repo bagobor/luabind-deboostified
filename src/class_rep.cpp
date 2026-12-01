@@ -272,6 +272,12 @@ int luabind::detail::class_rep::static_class_gettable(lua_State* L)
 	if(!lua_isnil(L, -1)) return 1;
 	else lua_pop(L, 2);
 
+	if(lua_type(L, 2) != LUA_TSTRING)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
 	const char* key = lua_tostring(L, 2);
 
 	if(std::strlen(key) != lua_rawlen(L, 2))

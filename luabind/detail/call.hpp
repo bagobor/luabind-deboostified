@@ -58,8 +58,20 @@ namespace luabind {
 
 			void format_error(lua_State* L, function_object const* overloads) const;
 
+			// Records an overload whose score ties the best one. Only the first
+			// max_candidates are kept for the error message; candidate_index
+			// still counts all of them.
+			void add_candidate(function_object const* f)
+			{
+				if(candidate_index < max_candidates)
+					candidates[candidate_index] = f;
+				++candidate_index;
+			}
+
+			static constexpr int max_candidates = 10;
+
 			int best_score;
-			function_object const* candidates[10];	// This looks like it could crash if you provide too many overloads?
+			function_object const* candidates[max_candidates];
 			int candidate_index;
 		};
 
@@ -251,7 +263,7 @@ namespace luabind {
 				ctx.candidates[0] = &self;
 				ctx.candidate_index = 1;
 			} else if(score == ctx.best_score) {
-				ctx.candidates[ctx.candidate_index++] = &self;
+				ctx.add_candidate(&self);
 			}
 
 			int results = 0;
@@ -502,7 +514,7 @@ namespace luabind {
 					ctx.candidates[0] = &self;
 					ctx.candidate_index = 1;
 				} else if(score == ctx.best_score) {
-					ctx.candidates[ctx.candidate_index++] = &self;
+					ctx.add_candidate(&self);
 				}
 
 				int results = 0;

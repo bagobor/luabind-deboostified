@@ -46,19 +46,33 @@ namespace luabind {
 			return result;
 		}
 
-		int resume_impl(lua_State *L, int nargs, int)
+		int resume_impl(lua_State *L, int nargs, int nresults)
 		{
 #if LUA_VERSION_NUM >= 504
-			int nresults = 0;
-			int res = lua_resume(L, NULL, nargs, &nresults);
+			int nvalues = 0;
+			int res = lua_resume(L, NULL, nargs, &nvalues);
 #elif LUA_VERSION_NUM >= 502
 			int res = lua_resume(L, NULL, nargs);
+			int nvalues = lua_gettop(L);  // the stack holds just the results
 #else
 			int res = lua_resume(L, nargs);
+			int nvalues = lua_gettop(L);
 #endif
 			// Lua 5.1 added  LUA_YIELD as a possible return value,
 			// this was causing crashes, because the caller expects 0 on success.
-			return (res == LUA_YIELD) ? 0 : res;
+			if(res == LUA_YIELD) res = 0;
+
+			// Callers read the result at -1 and expect exactly nresults values,
+			// as lua_pcall leaves them: drop extra yielded values, pad with nil.
+			if(res == 0 && nresults != LUA_MULTRET) {
+				if(nvalues > nresults) {
+					lua_pop(L, nvalues - nresults);
+				}
+				for(; nvalues < nresults; ++nvalues) {
+					lua_pushnil(L);
+				}
+			}
+			return res;
 		}
 
 	}

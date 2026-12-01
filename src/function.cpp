@@ -118,22 +118,29 @@ namespace luabind {
 					if(count != 0)
 						lua_pushstring(L, "\n");
 					f->format_signature(L, function_name);
+					// concatenate as we go: any number of overloads fits the stack
+					lua_concat(L, lua_gettop(L) - stacksize);
 					++count;
 				}
-				lua_concat(L, lua_gettop(L) - stacksize);
 			}
 			else
 			{
 				// Ambiguous
 				int stacksize = lua_gettop(L);
 				lua_pushstring(L, "Ambiguous, candidates:\n");
-				for(int i = 0; i < candidate_index; ++i)
+				int const shown = candidate_index < max_candidates ? candidate_index : max_candidates;
+				for(int i = 0; i < shown; ++i)
 				{
 					if(i != 0)
 						lua_pushstring(L, "\n");
 					candidates[i]->format_signature(L, function_name);
+					lua_concat(L, lua_gettop(L) - stacksize);
 				}
-				lua_concat(L, lua_gettop(L) - stacksize);
+				if(shown < candidate_index)
+				{
+					lua_pushfstring(L, "\n(and %d more)", candidate_index - shown);
+					lua_concat(L, 2);
+				}
 			}
 		}
 

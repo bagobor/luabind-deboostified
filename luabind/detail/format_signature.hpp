@@ -125,6 +125,11 @@ namespace luabind {
 		void format_signature(lua_State* L, char const* function, Signature)
 		{
 			using first = typename meta::front<Signature>::type;
+			constexpr size_t ncat = meta::size<Signature>::value * 2 + 2 + (meta::size<Signature>::value == 1 ? 1 : 0);
+
+			// every piece is pushed before the final concat; templated types
+			// push a few extra pieces of their own while being formatted
+			luaL_checkstack(L, static_cast<int>(ncat) + LUA_MINSTACK, "luabind: signature too long to format");
 
 			type_to_string<first>::get(L);
 
@@ -138,7 +143,6 @@ namespace luabind {
 				, typename meta::pop_front<Signature>::type()
 			);
 			lua_pushstring(L, ")");
-			constexpr size_t ncat = meta::size<Signature>::value * 2 + 2 + (meta::size<Signature>::value == 1 ? 1 : 0);
 			lua_concat(L, static_cast<int>(ncat));
 		}
 
