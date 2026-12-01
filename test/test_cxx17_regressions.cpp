@@ -70,6 +70,20 @@ namespace {
 		child c;
 	};
 
+	bool owner_destroyed = false;
+	bool order_violated = false;
+
+	struct owner
+	{
+		~owner() { owner_destroyed = true; }
+	};
+
+	struct user
+	{
+		~user() { if(owner_destroyed) order_violated = true; }
+		void set_owner(owner*) {}
+	};
+
 } // namespace
 
 COUNTER_GUARD(child);
@@ -94,6 +108,10 @@ void test_main(lua_State* L)
 		def("keep", &keep),
 		def("null_alias", &null_alias),
 		class_<child>("child"),
+		class_<owner>("owner").def(constructor<>()),
+		class_<user>("user")
+			.def(constructor<>())
+			.def("set_owner", &user::set_owner, dependency_policy<1, 2>()),
 		class_<parent>("parent")
 			.def(constructor<>())
 			.def("get_child", &parent::get_child, dependency_policy<0, 1>())
@@ -132,15 +150,19 @@ void test_main(lua_State* L)
 		"assert(null_alias() == nil)\n");
 	kept.reset();
 
-	// A dependency cycle through Lua does not keep both objects alive.
+	// The patient outlives its nurse even when it was created after it and
+	// both become garbage together. (Lua finalizes newer objects first.)
 	DOSTRING(L,
 		"do\n"
-		"  local p = parent()\n"
-		"  p.cached = p:get_child()\n"
+		"  local u = user()\n"
+		"  local o = owner()\n"
+		"  u:set_owner(o)\n"
 		"end\n"
 		"collectgarbage()\n"
+		"collectgarbage()\n"
 		"collectgarbage()\n");
-	TEST_CHECK(alive == 0);
+	TEST_CHECK(owner_destroyed);
+	TEST_CHECK(!order_violated);
 
 	// The child keeps its parent alive while the child is reachable.
 	DOSTRING(L,

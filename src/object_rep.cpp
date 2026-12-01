@@ -48,58 +48,28 @@ namespace luabind {
 			deallocate(m_instance);
 		}
 
-		namespace
+		// The table of dependencies is held through the registry, not the
+		// instance, so a patient stays alive until this object's destructor
+		// has run. Lua finalizes objects that die together newest first, so
+		// a traced reference could not promise that. The cost: a cycle
+		// through a dependency (parent.cached = parent:child()) is only
+		// collected by lua_close.
+		void object_rep::add_dependency(lua_State* L, int index)
 		{
-			// Address used as the key of the dependency table inside an
-			// instance's member table; Lua code cannot produce this key.
-			char const dependency_key = 0;
-
-			int absolute_index(lua_State* L, int index)
-			{
-				return index < 0 && index > LUA_REGISTRYINDEX ? lua_gettop(L) + index + 1 : index;
-			}
-		}
-
-		void object_rep::add_dependency(lua_State* L, int self_index, int patient_index)
-		{
-			if(lua_isnil(L, patient_index))
+			if(lua_isnil(L, index))
 				return; // nothing to keep alive, and nil cannot be a table key
 
-			self_index = absolute_index(L, self_index);
-			patient_index = absolute_index(L, patient_index);
-
-			// The user value is the class table until the instance gets a
-			// member table of its own (see set_instance_value).
-			lua_getuservalue(L, self_index);
-			if(lua_getmetatable(L, -1))
-			{
-				lua_pop(L, 1);
-			}
-			else
+			if(!m_dependency_ref.is_valid())
 			{
 				lua_newtable(L);
-				lua_pushvalue(L, -2);
-				lua_setmetatable(L, -2);
-				lua_pushvalue(L, -1);
-				lua_setuservalue(L, self_index);
-				lua_remove(L, -2);
+				m_dependency_ref.set(L);
 			}
+			m_dependency_ref.get(L);
 
-			lua_pushlightuserdata(L, const_cast<char*>(&dependency_key));
-			lua_rawget(L, -2);
-			if(lua_isnil(L, -1))
-			{
-				lua_pop(L, 1);
-				lua_newtable(L);
-				lua_pushlightuserdata(L, const_cast<char*>(&dependency_key));
-				lua_pushvalue(L, -2);
-				lua_rawset(L, -4);
-			}
-
-			lua_pushvalue(L, patient_index);
-			lua_pushboolean(L, 1);
+			lua_pushvalue(L, index);
+			lua_pushnumber(L, 0);
 			lua_rawset(L, -3);
-			lua_pop(L, 2);
+			lua_pop(L, 1);
 		}
 
 		int destroy_instance(lua_State* L)

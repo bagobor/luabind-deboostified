@@ -40,14 +40,13 @@ namespace luabind {
 			template< unsigned int... StackIndices >
 			static void postcall(lua_State* L, int /*results*/, meta::index_list<StackIndices...>)
 			{
-				int const nurse_index = meta::get<meta::index_list<StackIndices...>, A>::value;
-				object_rep* nurse = static_cast<object_rep*>(lua_touserdata(L, nurse_index));
+				object_rep* nurse = static_cast<object_rep*>(lua_touserdata(L, meta::get<meta::index_list<StackIndices...>, A>::value));
 
 				// If the nurse isn't an object_rep, just make this a nop.
 				if(nurse == 0)
 					return;
 
-				nurse->add_dependency(L, nurse_index, meta::get<meta::index_list<StackIndices...>, B>::value);
+				nurse->add_dependency(L, meta::get<meta::index_list<StackIndices...>, B>::value);
 			}
 		};
 
@@ -57,14 +56,13 @@ namespace luabind {
 			template< unsigned int... StackIndices >
 			static void postcall(lua_State* L, int results, meta::index_list<StackIndices...>)
 			{
-				int const nurse_index = meta::get<meta::index_list<StackIndices...>, 0>::value + results;
-				object_rep* nurse = static_cast<object_rep*>(lua_touserdata(L, nurse_index));
+				object_rep* nurse = static_cast<object_rep*>(lua_touserdata(L, meta::get<meta::index_list<StackIndices...>, 0>::value + results));
 
 				// If the nurse isn't an object_rep, just make this a nop.
 				if(nurse == 0)
 					return;
 
-				nurse->add_dependency(L, nurse_index, meta::get<meta::index_list<StackIndices...>, B>::value);
+				nurse->add_dependency(L, meta::get<meta::index_list<StackIndices...>, B>::value);
 			}
 		};
 
@@ -74,14 +72,13 @@ namespace luabind {
 			template< unsigned int... StackIndices >
 			static void postcall(lua_State* L, int results, meta::index_list<StackIndices...>)
 			{
-				int const nurse_index = meta::get<meta::index_list<StackIndices...>, A>::value;
-				object_rep* nurse = static_cast<object_rep*>(lua_touserdata(L, nurse_index));
+				object_rep* nurse = static_cast<object_rep*>(lua_touserdata(L, meta::get<meta::index_list<StackIndices...>, A>::value));
 
 				// If the nurse isn't an object_rep, just make this a nop.
 				if(nurse == 0)
 					return;
 
-				nurse->add_dependency(L, nurse_index, meta::get<meta::index_list<StackIndices...>, 0>::value + results);
+				nurse->add_dependency(L, meta::get<meta::index_list<StackIndices...>, 0>::value + results);
 			}
 		};
 
