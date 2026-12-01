@@ -28,13 +28,24 @@
 #include <luabind/detail/class_rep.hpp>
 #include <luabind/detail/instance_holder.hpp>
 #include <luabind/detail/ref.hpp>
-#include <type_traits>	// std::aligned_storage
+#include <cstddef>
 #include <cstdlib>
+#include <new>
 
-namespace luabind { 
-	
+namespace luabind {
 	namespace detail {
-		
+
+		// The alignment Lua guarantees for userdata memory (LUAI_MAXALIGN in
+		// PUC Lua). LuaJIT's allocator gives 8 bytes, which also covers this.
+		// Anything constructed directly in a userdata must not need more.
+		union lua_userdata_alignment
+		{
+			double d;
+			void* p;
+			long l;
+			long long ll;
+		};
+
 		void finalize(lua_State* L, class_rep* crep);
 
 		// this class is allocated inside lua for each pointer.
@@ -52,11 +63,10 @@ namespace luabind {
 			void set_instance(instance_holder* instance) { m_instance = instance; }
 
 			void add_dependency(lua_State* L, int index);
-			void release_dependency_refs(lua_State* L);
 
 			std::pair<void*, int> get_instance(class_id target) const
 			{
-				if (m_instance == 0)
+				if(m_instance == 0)
 					return std::pair<void*, int>(nullptr, -1);
 				return m_instance->get(m_classrep->casts(), target);
 			}
@@ -68,25 +78,34 @@ namespace luabind {
 
 			void release()
 			{
-				if (m_instance)
+				if(m_instance)
 					m_instance->release();
 			}
 
-			void* allocate(std::size_t size)
+			// Storage for the instance holder: the buffer inside this object
+			// when it fits, the heap otherwise.
+			void* allocate(std::size_t size, std::size_t alignment = alignof(std::max_align_t))
 			{
-				if (size <= 32) {
-					return &m_instance_buffer;
-				} else {
+				if(size <= sizeof(m_instance_buffer) && alignment <= alignof(lua_userdata_alignment)) {
+					return m_instance_buffer;
+				}
+				if(alignment <= alignof(std::max_align_t)) {
 					return std::malloc(size);
 				}
-			
+				m_heap_alignment = alignment;
+				return ::operator new(size, std::align_val_t(alignment));
 			}
 
 			void deallocate(void* storage)
 			{
-				if (storage == &m_instance_buffer) {
+				if(storage == static_cast<void*>(m_instance_buffer)) {
 					return;
-				} else {
+				}
+				if(m_heap_alignment != 0) {
+					::operator delete(storage, std::align_val_t(m_heap_alignment));
+					m_heap_alignment = 0;
+				}
+				else {
 					std::free(storage);
 				}
 			}
@@ -96,10 +115,17 @@ namespace luabind {
 			void operator=(object_rep const&) = delete;
 
 			instance_holder* m_instance;
-			std::aligned_storage<32>::type m_instance_buffer;
+			// Aligned only as much as Lua aligns the userdata this object
+			// lives in. std::aligned_storage<32> asked for 16 bytes on x86-64,
+			// which LuaJIT does not provide.
+			alignas(lua_userdata_alignment) unsigned char m_instance_buffer[32];
+			std::size_t m_heap_alignment = 0; // non-zero: holder allocated with aligned new
 			class_rep* m_classrep; // the class information about this object's type
-			std::size_t m_dependency_cnt; // counts dependencies
+			detail::lua_reference m_dependency_ref; // reference to lua table holding dependency references
 		};
+
+		static_assert(alignof(object_rep) <= alignof(lua_userdata_alignment),
+			"object_rep is constructed in a Lua userdata and cannot need more alignment than Lua gives");
 
 		template<class T>
 		struct delete_s

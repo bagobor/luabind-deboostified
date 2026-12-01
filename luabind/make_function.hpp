@@ -11,6 +11,8 @@
 #include <luabind/detail/deduce_signature.hpp>
 #include <luabind/detail/format_signature.hpp>
 
+#include <exception>
+
 namespace luabind {
 
 	namespace detail
@@ -19,8 +21,8 @@ namespace luabind {
 		LUABIND_API void handle_exception_aux(lua_State* L);
 # endif
 
-// MSVC complains about member being sensitive to alignment (C4121)
-// when F is a pointer to member of a class with virtual bases.
+		// MSVC complains about member being sensitive to alignment (C4121)
+		// when F is a pointer to member of a class with virtual bases.
 # ifdef _MSC_VER
 #  pragma pack(push)
 #  pragma pack(16)
@@ -47,7 +49,8 @@ namespace luabind {
 				detail::format_signature(L, function, Signature());
 			}
 
-            static bool invoke_defer(lua_State* L, function_object_impl* impl, invoke_context& ctx, int& results)
+#ifndef LUABIND_NO_EXCEPTIONS
+			static bool invoke_defer(lua_State* L, function_object_impl* impl, invoke_context& ctx, int& results)
 			{
 				bool exception_caught = false;
 
@@ -65,10 +68,11 @@ namespace luabind {
 
 				return exception_caught;
 			}
+#endif
 
 			static int entry_point(lua_State* L)
 			{
-				function_object_impl const* impl_const = *(function_object_impl const**) lua_touserdata(L, lua_upvalueindex(1));
+				function_object_impl const* impl_const = *(function_object_impl const**)lua_touserdata(L, lua_upvalueindex(1));
 
 				// TODO: Can this be done differently?
 				function_object_impl* impl = const_cast<function_object_impl*>(impl_const);
@@ -76,16 +80,36 @@ namespace luabind {
 				int results = 0;
 
 # ifndef LUABIND_NO_EXCEPTIONS
-                bool exception_caught = invoke_defer(L, impl, ctx, results);
+				bool exception_caught = invoke_defer(L, impl, ctx, results);
 				if(exception_caught) lua_error(L);
 # else
-
+#  if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+				// Even without luabind's exception support, a bound function may
+				// throw. Letting it unwind through the Lua frames above would
+				// skip Lua's cleanup and corrupt the state, so turn it into a
+				// Lua error here.
+				bool exception_caught = false;
+				try {
+#  endif
 #ifndef LUABIND_NO_INTERNAL_TAG_ARGUMENTS
-						results = invoke(L, *impl, ctx, impl->f, Signature(), InjectorList());
+				results = invoke(L, *impl, ctx, impl->f, Signature(), InjectorList());
 #else
-						results = invoke<InjectorList, Signature>(L, *impl, ctx, impl->f);
+				results = invoke<InjectorList, Signature>(L, *impl, ctx, impl->f);
 #endif
-
+#  if defined(__cpp_exceptions) || defined(_CPPUNWIND)
+				}
+				catch(std::exception const& e) {
+					exception_caught = true;
+					lua_pushfstring(L, "std::exception: '%s'", e.what());
+				}
+				catch(...) {
+					exception_caught = true;
+					lua_pushstring(L, "unknown C++ exception");
+				}
+				// lua_error is called outside the handler so no C++ exception
+				// object is alive when it longjmps.
+				if(exception_caught) lua_error(L);
+#  endif
 # endif
 				if(!ctx) {
 					ctx.format_error(L, impl);
@@ -108,21 +132,21 @@ namespace luabind {
 	} // namespace detail
 
 	template <class F, typename... SignatureElements, typename... PolicyInjectors >
-	object make_function(lua_State* L, F f, meta::type_list< SignatureElements... >, meta::type_list< PolicyInjectors... > )
+	object make_function(lua_State* L, F f, meta::type_list< SignatureElements... >, meta::type_list< PolicyInjectors... >)
 	{
-		return detail::make_function_aux( L, new detail::function_object_impl<F, meta::type_list< SignatureElements... >, meta::type_list< PolicyInjectors...> >( f ) );
+		return detail::make_function_aux(L, new detail::function_object_impl<F, meta::type_list< SignatureElements... >, meta::type_list< PolicyInjectors...> >(f));
 	}
 
 	template <class F, typename... PolicyInjectors >
 	object make_function(lua_State* L, F f, meta::type_list< PolicyInjectors... >)
 	{
-		return make_function(L, f, typename detail::call_types<F>::signature_type(), meta::type_list< PolicyInjectors... >());
+		return make_function(L, f, deduce_signature_t<F>(), meta::type_list< PolicyInjectors... >());
 	}
 
 	template <class F>
 	object make_function(lua_State* L, F f)
 	{
-		return make_function(L, f, typename detail::call_types<F>::signature_type(), no_policies());
+		return make_function(L, f, deduce_signature_t<F>(), no_policies());
 	}
 
 } // namespace luabind

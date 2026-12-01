@@ -26,20 +26,20 @@
 // the maximum number of arguments of functions that's
 // registered. Must at least be 2
 #ifndef LUABIND_MAX_ARITY
-	#define LUABIND_MAX_ARITY 100
+#define LUABIND_MAX_ARITY 100
 #elif LUABIND_MAX_ARITY <= 1
-	#undef LUABIND_MAX_ARITY
-	#define LUABIND_MAX_ARITY 2
+#undef LUABIND_MAX_ARITY
+#define LUABIND_MAX_ARITY 2
 #endif
 
 // the maximum number of classes one class
 // can derive from
 // max bases must at least be 1
 #ifndef LUABIND_MAX_BASES
-	#define LUABIND_MAX_BASES 100
+#define LUABIND_MAX_BASES 100
 #elif LUABIND_MAX_BASES <= 0
-	#undef LUABIND_MAX_BASES
-	#define LUABIND_MAX_BASES 1
+#undef LUABIND_MAX_BASES
+#define LUABIND_MAX_BASES 1
 #endif
 
 // LUABIND_NO_ERROR_CHECKING
@@ -60,7 +60,12 @@
 // multiple lua states and use coroutines, but only
 // one of your real threads may run lua code.
 
-#define LUABIND_NO_EXCEPTIONS
+// LUABIND_NO_EXCEPTIONS
+// This fork defines it by default; define LUABIND_USE_EXCEPTIONS (for the
+// library and every file that includes luabind) to build with exceptions.
+#if !defined(LUABIND_NO_EXCEPTIONS) && !defined(LUABIND_USE_EXCEPTIONS)
+# define LUABIND_NO_EXCEPTIONS
+#endif
 // this define will disable all usage of try, catch and throw in
 // luabind. This will in many cases disable runtime-errors, such
 // as invalid casts, when calling lua-functions that fails or
@@ -70,7 +75,7 @@
 // C code has undefined behavior, lua is written in C).
 
 #ifdef LUABIND_DYNAMIC_LINK
-# if defined (BOOST_WINDOWS)
+# if defined (_WIN32)
 #  ifdef LUABIND_BUILDING
 #   define LUABIND_API __declspec(dllexport)
 #  else
@@ -98,14 +103,14 @@
 
 namespace luabind {
 
-LUABIND_API void disable_super_deprecation();
+	LUABIND_API void disable_super_deprecation();
 
 	namespace detail {
-		const int max_argument_count  = 100;
+		const int max_argument_count = 100;
 		const int max_hierarchy_depth = 100;
 	}
 
-const int no_match = -(detail::max_argument_count*detail::max_hierarchy_depth + 1);
+	const int no_match = -(detail::max_argument_count*detail::max_hierarchy_depth + 1);
 
 } // namespace luabind
 

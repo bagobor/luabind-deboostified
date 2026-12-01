@@ -29,14 +29,17 @@ void test_main(lua_State* L)
             .def_readonly("y", &X::y)
     ];
 
+    // Attribute order follows Lua's table iteration order, which is randomized
+    // per state since Lua 5.2, so only check the set of names.
     DOSTRING(L,
         "x = X()\n"
         "info = class_info(x)\n"
         "assert(info.name == 'X')\n"
         "assert(info.methods['f'] == x.f)\n"
         "assert(info.methods['__init'] == x.__init)\n"
-        "assert(info.attributes[1] == 'y')\n"
-        "assert(info.attributes[2] == 'x')\n");
+        "assert(#info.attributes == 2)\n"
+        "assert(info.attributes[1] ~= info.attributes[2])\n"
+        "for _, name in ipairs(info.attributes) do assert(name == 'x' or name == 'y') end\n");
 
     DOSTRING(L,
         "info = class_info(2)\n"
@@ -56,8 +59,9 @@ void test_main(lua_State* L)
         "assert(info.name == 'X')\n"
         "assert(info.methods['f'] == X().f)\n"
         "assert(info.methods['__init'] == X().__init)\n"
-        "assert(info.attributes[1] == 'y')\n"
-        "assert(info.attributes[2] == 'x')\n"
+        "assert(#info.attributes == 2)\n"
+        "assert(info.attributes[1] ~= info.attributes[2])\n"
+        "for _, name in ipairs(info.attributes) do assert(name == 'x' or name == 'y') end\n"
     );
 }
 

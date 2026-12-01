@@ -19,8 +19,10 @@ set(TESTS
 	const
 	construction
 	create_in_thread
+	cxx17_regressions
 	def_from_base
 	dynamic_type
+	error_paths
 	exception_handlers
 	exceptions
 	extend_class_in_lua
@@ -55,6 +57,13 @@ set(TESTS
 	vector_of_object
 	virtual_inheritance
 	yield)
+
+# The suite above reports failures through luabind::error, which only exists
+# when luabind is built with exceptions. The no-exceptions build (the default)
+# runs the tests for its own error reporting instead.
+if(LUABIND_NO_EXCEPTIONS)
+	set(TESTS no_exceptions)
+endif()
 
 add_library(test_main STATIC main.cpp)
 

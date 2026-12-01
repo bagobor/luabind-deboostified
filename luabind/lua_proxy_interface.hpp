@@ -3,7 +3,9 @@
 
 #include <luabind/lua_proxy.hpp>
 #include <luabind/detail/call_function.hpp>
+#include <luabind/detail/push_to_lua.hpp>
 #include <ostream>
+#include <string>
 
 #if LUA_VERSION_NUM < 502
 # define lua_compare(L, index1, index2, fn) fn(L, index1, index2)
@@ -15,51 +17,73 @@
 
 namespace luabind {
 
-	namespace detail
-	{
+	namespace detail {
 
-		template<class T, typename... Policies>
-		void push(lua_State* interpreter, T& value, policy_list<Policies...> const& = no_policies())
+		// Converts the value at stack index 1 the way tostring() does and
+		// returns it. Run through lua_pcall: a __tostring metamethod may raise
+		// an error, which must not longjmp through C++ frames.
+		inline int to_display_string_protected(lua_State* L)
 		{
-			using PolicyList = policy_list<Policies...>;
-			typedef T unwrapped_type; // = T; //typename apply_reference_wrapper<T>::type;
-			using converter_type = specialized_converter_policy_n<0, PolicyList, T/*unwrapped_type*/, cpp_to_lua >;
-			converter_type().to_lua(interpreter, implicit_cast<unwrapped_type&>(value));
+#if LUA_VERSION_NUM >= 502
+			luaL_tolstring(L, 1, NULL);
+#else
+			if(!luaL_callmeta(L, 1, "__tostring")) {
+				switch(lua_type(L, 1)) {
+				case LUA_TNUMBER:
+				case LUA_TSTRING:  lua_pushvalue(L, 1); break;
+				case LUA_TBOOLEAN: lua_pushstring(L, lua_toboolean(L, 1) ? "true" : "false"); break;
+				case LUA_TNIL:     lua_pushliteral(L, "nil"); break;
+				default:           lua_pushfstring(L, "%s: %p", luaL_typename(L, 1), lua_topointer(L, 1)); break;
+				}
+			}
+#endif
+			// Lua 5.1 and 5.2 accept any value from __tostring.
+			if(!lua_isstring(L, -1)) {
+				return luaL_error(L, "'__tostring' must return a string");
+			}
+			return 1;
+		}
+
+		// The value at index as Lua's tostring() would show it. lua_tostring()
+		// alone returns NULL for tables, functions, booleans and userdata.
+		// If __tostring fails, the result describes the error instead.
+		inline std::string to_display_string(lua_State* L, int index)
+		{
+			int const abs = index < 0 ? lua_gettop(L) + index + 1 : index;
+			lua_pushcfunction(L, &to_display_string_protected);
+			lua_pushvalue(L, abs);
+			bool const ok = lua_pcall(L, 1, 1, 0) == 0;
+			std::size_t len = 0;
+			char const* p = lua_tolstring(L, -1, &len);
+			std::string result(p ? p : "", p ? len : 0);
+			lua_pop(L, 1);
+			if(!ok) {
+				result = "(error in __tostring: " + (p ? result : std::string("non-string error")) + ")";
+			}
+			return result;
 		}
 
 	} // namespace detail
-	
+
 	namespace adl {
 
 		template <class T>
 		class lua_proxy_interface;
 
-		namespace is_object_interface_aux
+		namespace check_object_interface
 		{
-			typedef char(&yes)[1];
-			typedef char(&no)[2];
-
 			template <class T>
-			yes check(lua_proxy_interface<T>*);
-			no check(void*);
-
-			template <class T>
-			struct impl
-			{
-				static const bool value = sizeof(is_object_interface_aux::check((T*) 0))==sizeof(yes);
-				typedef std::integral_constant<bool, value> type;
-			};
-
+			std::true_type  check(lua_proxy_interface<T>*);
+			std::false_type check(void*);
 		} // namespace is_object_interface_aux
 
 		template <class T>
-		struct is_object_interface :
-			is_object_interface_aux::impl<T>::type
+		struct is_object_interface : public decltype(check_object_interface::check((remove_const_reference_t<T>*)nullptr))
 		{};
 
 		template <class R, class T, class U>
 		struct enable_binary
-			: std::enable_if< is_object_interface<T>::value||is_object_interface<U>::value, R >
+			: std::enable_if< is_object_interface<T>::value || is_object_interface<U>::value, R >
 		{};
 
 		template<class T, class U>
@@ -70,13 +94,13 @@ namespace luabind {
 
 			// you are comparing objects with different interpreters
 			// that's not allowed.
-			assert(L==L2||L==0||L2==0);
+			assert(L == L2 || L == 0 || L2 == 0);
 
 			// if the two objects we compare have different interpreters
 			// then they
 
-			if(L!=L2) return -1;
-			if(L==0) return 1;
+			if(L != L2) return -1;
+			if(L == 0) return 1;
 			return 0;
 		}
 
@@ -102,7 +126,7 @@ namespace luabind {
 
 		template<class LHS, class RHS>
 		typename enable_binary<bool, LHS, RHS>::type
-		operator==(LHS const& lhs, RHS const& rhs)
+			operator==(LHS&& lhs, RHS&& rhs)
 		{
 			lua_State* L = 0;
 			switch(binary_interpreter(L, lhs, rhs)) {
@@ -111,15 +135,15 @@ namespace luabind {
 			}
 			assert(L);
 			detail::stack_pop pop1(L, 1);
-			detail::push(L, lhs);
+			detail::push_to_lua(L, std::forward<LHS>(lhs));
 			detail::stack_pop pop2(L, 1);
-			detail::push(L, rhs);
-			return lua_compare(L, -1, -2, LUA_OPEQ)!=0;
+			detail::push_to_lua(L, std::forward<RHS>(rhs));
+			return lua_compare(L, -1, -2, LUA_OPEQ) != 0;
 		}
 
 		template<class LHS, class RHS>
 		typename enable_binary<bool, LHS, RHS>::type
-			operator<(LHS const& lhs, RHS const& rhs)
+			operator<(LHS&& lhs, RHS&& rhs)
 		{
 			lua_State* L = 0;
 			switch(binary_interpreter(L, lhs, rhs)) {
@@ -128,10 +152,10 @@ namespace luabind {
 			}
 			assert(L);
 			detail::stack_pop pop1(L, 1);
-			detail::push(L, lhs);
+			detail::push_to_lua(L, std::forward<LHS>(lhs));
 			detail::stack_pop pop2(L, 1);
-			detail::push(L, rhs);
-			return lua_compare(L, -1, -2, LUA_OPLT)!=0;
+			detail::push_to_lua(L, std::forward<RHS>(rhs));
+			return lua_compare(L, -1, -2, LUA_OPLT) != 0;
 		}
 
 		template<class ValueWrapper>
@@ -142,11 +166,7 @@ namespace luabind {
 				static_cast<ValueWrapper const&>(v));
 			detail::stack_pop pop(interpreter, 1);
 			lua_proxy_traits<ValueWrapper>::unwrap(interpreter, static_cast<ValueWrapper const&>(v));
-			char const* p = lua_tostring(interpreter, -1);
-			std::size_t len = lua_rawlen(interpreter, -1);
-			os.write(p, len);
-			//std::copy(p, p+len, std::ostream_iterator<char>(os));
-			return os;
+			return os << detail::to_display_string(interpreter, -1);
 		}
 
 
@@ -154,28 +174,28 @@ namespace luabind {
 		typename enable_binary<bool, LHS, RHS>::type
 			operator>(LHS const& lhs, RHS const& rhs)
 		{
-			return !(lhs<rhs||lhs==rhs);
+			return !(lhs < rhs || lhs == rhs);
 		}
 
 		template<class LHS, class RHS>
 		typename enable_binary<bool, LHS, RHS>::type
-		operator<=(LHS const& lhs, RHS const& rhs)
+			operator<=(LHS const& lhs, RHS const& rhs)
 		{
-			return lhs<rhs||lhs==rhs;
+			return lhs < rhs || lhs == rhs;
 		}
 
 		template<class LHS, class RHS>
 		typename enable_binary<bool, LHS, RHS>::type
-		operator>=(LHS const& lhs, RHS const& rhs)
+			operator>=(LHS const& lhs, RHS const& rhs)
 		{
-			return !(lhs<rhs);
-			}
+			return !(lhs < rhs);
+		}
 
 		template<class LHS, class RHS>
 		typename enable_binary<bool, LHS, RHS>::type
 			operator!=(LHS const& lhs, RHS const& rhs)
 		{
-			return !(lhs==rhs);
+			return !(lhs == rhs);
 		}
 
 		template<class Derived>
@@ -198,7 +218,7 @@ namespace luabind {
 				if(!L) return 0;
 				lua_proxy_traits<Derived>::unwrap(L, derived());
 				detail::stack_pop pop(L, 1);
-				return lua_toboolean(L, -1)==1;
+				return lua_toboolean(L, -1) == 1;
 			}
 
 		private:
@@ -215,9 +235,7 @@ namespace luabind {
 		lua_State* interpreter = lua_proxy_traits<ValueWrapper>::interpreter(static_cast<ValueWrapper const&>(v));
 		detail::stack_pop pop(interpreter, 1);
 		lua_proxy_traits<ValueWrapper>::unwrap(interpreter, static_cast<ValueWrapper const&>(v));
-		char const* p = lua_tostring(interpreter, -1);
-		std::size_t len = lua_rawlen(interpreter, -1);
-		return std::string(p, len);
+		return detail::to_display_string(interpreter, -1);
 	}
 
 	namespace detail
@@ -235,12 +253,10 @@ namespace luabind {
 			detail::stack_pop pop(interpreter, 1);
 			specialized_converter_policy_n<0, Policies, T, lua_to_cpp> cv;
 
-#ifndef LUABIND_NO_ERROR_CHECKING
-			if(cv.match(interpreter, decorated_type<T>(), -1)<0) {
+			if(cv.match(interpreter, decorate_type_t<T>(), -1) < 0) {
 				return error_policy.handle_error(interpreter, typeid(T));
 			}
-#endif
-			return cv.to_cpp(interpreter, decorated_type<T>(), -1);
+			return cv.to_cpp(interpreter, decorate_type_t<T>(), -1);
 		}
 
 		template<class T>
@@ -251,14 +267,11 @@ namespace luabind {
 #ifndef LUABIND_NO_EXCEPTIONS
 				throw cast_failed(interpreter, type_info);
 #else
-				cast_failed_callback_fun e = get_cast_failed_callback();
-				if(e) e(interpreter, type_info);
-
-				assert(0&&"object_cast failed. If you want to handle this error use "
-					   "luabind::set_error_callback()");
-				std::terminate();
+				// same reporting as a failed call_function result
+				cast_error<T>(interpreter);
+				(void)type_info;
+				return failed_call_result<T>();
 #endif
-				return *(typename std::remove_reference<T>::type*)0;
 			}
 		};
 
@@ -277,25 +290,25 @@ namespace luabind {
 	} // namespace detail
 
 	template<class T, class ValueWrapper> inline
-	T object_cast(ValueWrapper const& value_wrapper)
+		T object_cast(ValueWrapper const& value_wrapper)
 	{
-		return detail::object_cast_aux(value_wrapper, (T*) 0, (no_policies*) 0, detail::throw_error_policy<T>(), (T*) 0);
+		return detail::object_cast_aux(value_wrapper, (T*)0, (no_policies*)0, detail::throw_error_policy<T>(), (T*)0);
 	}
 
 	template<class T, class ValueWrapper, class Policies> inline
-	T object_cast(ValueWrapper const& value_wrapper, Policies const&)
+		T object_cast(ValueWrapper const& value_wrapper, Policies const&)
 	{
-		return detail::object_cast_aux(value_wrapper, (T*) 0, (Policies*) 0, detail::throw_error_policy<T>(), (T*) 0);
+		return detail::object_cast_aux(value_wrapper, (T*)0, (Policies*)0, detail::throw_error_policy<T>(), (T*)0);
 	}
 
 	template<typename T, typename ValueWrapper, typename ReturnValue> inline
-	ReturnValue object_cast_nothrow(ValueWrapper const& value_wrapper, ReturnValue default_value)
+		ReturnValue object_cast_nothrow(ValueWrapper const& value_wrapper, ReturnValue default_value)
 	{
 		return detail::object_cast_aux(value_wrapper, (T*)0, (no_policies*)0, detail::nothrow_error_policy<ReturnValue>(default_value), (ReturnValue*)0);
 	}
 
 	template<typename T, typename ValueWrapper, typename Policies, typename ReturnValue> inline
-	ReturnValue object_cast_nothrow(ValueWrapper const& value_wrapper, Policies const&, ReturnValue default_value)
+		ReturnValue object_cast_nothrow(ValueWrapper const& value_wrapper, Policies const&, ReturnValue default_value)
 	{
 		return detail::object_cast_aux(value_wrapper, (T*)0, (Policies*)0, detail::nothrow_error_policy<ReturnValue>(default_value), (ReturnValue*)0);
 	}

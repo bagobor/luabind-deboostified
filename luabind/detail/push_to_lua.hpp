@@ -26,17 +26,18 @@
 
 #include <luabind/config.hpp>
 #include <luabind/detail/policy.hpp>
+#include <luabind/detail/type_traits.hpp>
 
-namespace luabind { 
-	
+namespace luabind {
+
 	namespace detail {
 
 		template< typename T >
 		struct unwrapped {
 			static const bool is_wrapped_ref = false;
-			typedef T type;
+			using type = T;
 
-			static const T& get( const T& t ) {
+			static const T& get(const T& t) {
 				return t;
 			}
 		};
@@ -45,7 +46,7 @@ namespace luabind {
 		struct unwrapped< std::reference_wrapper< T > >
 		{
 			static const bool is_wrapped_ref = true;
-			typedef T& type;
+			using type = T&;
 
 			static T& get(const std::reference_wrapper<T>& refwrap)
 			{
@@ -53,13 +54,17 @@ namespace luabind {
 			}
 		};
 
+		template<typename T>
+		using unwrapped_t = typename unwrapped< T >::type;
+
 		template<unsigned int PolicyIndex = 1, typename Policies = no_policies, typename T>
-		void push_to_lua(lua_State* L, const T& v)
+		void push_to_lua(lua_State* L, T&& v)
 		{
-			using value_type = typename unwrapped< T >::type;
-		
+			using wrapper_type = remove_const_reference_t<T>;
+			using value_type = unwrapped_t<wrapper_type>;
+
 			specialized_converter_policy_n<PolicyIndex, Policies, value_type, cpp_to_lua>()
-				.to_lua(L, unwrapped<T>::get(v));
+				.to_lua(L, unwrapped<wrapper_type>::get(v));
 		}
 
 	}

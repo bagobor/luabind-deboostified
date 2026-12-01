@@ -10,7 +10,6 @@
 #include <luabind/get_main_thread.hpp>  // for get_main_thread
 #include <luabind/handle.hpp>           // for handle
 #include <luabind/detail/decorate_type.hpp>  // for decorated_type
-#include <luabind/detail/primitives.hpp>  // for decorated_type
 #include <memory>
 
 namespace luabind {
@@ -18,60 +17,58 @@ namespace luabind {
 	namespace detail
 	{
 
-	  struct shared_ptr_deleter
-	  {
-		  shared_ptr_deleter(lua_State* L, int index)
-			: life_support(get_main_thread(L), L, index)
-		  {}
+		struct shared_ptr_deleter
+		{
+			shared_ptr_deleter(lua_State* L, int index)
+				: life_support(get_main_thread(L), L, index)
+			{}
 
-		  void operator()(void const*)
-		  {
-			  handle().swap(life_support);
-		  }
+			void operator()(void const*)
+			{
+				handle().swap(life_support);
+			}
 
-		  handle life_support;
-	  };
+			handle life_support;
+		};
 
 	} // namespace detail
 
 	template <class T>
 	struct default_converter<std::shared_ptr<T> >
-	  : default_converter<T*>
+		: default_converter<T*>
 	{
-		typedef std::false_type is_native;
+		using is_native = std::false_type;
 
 		template <class U>
 		int match(lua_State* L, U, int index)
 		{
-			return default_converter<T*>::match(
-				L, decorated_type<T*>(), index);
+			return default_converter<T*>::match(L, decorate_type_t<T*>(), index);
 		}
 
 		template <class U>
 		std::shared_ptr<T> to_cpp(lua_State* L, U, int index)
 		{
-			T* raw_ptr = default_converter<T*>::to_cpp(
-				L, decorated_type<T*>(), index);
-			if (!raw_ptr)
+			T* raw_ptr = default_converter<T*>::to_cpp(L, decorate_type_t<T*>(), index);
+
+			if(!raw_ptr) {
 				return std::shared_ptr<T>();
-			return std::shared_ptr<T>(
-				raw_ptr, detail::shared_ptr_deleter(L, index));
+			} else {
+				return std::shared_ptr<T>(raw_ptr, detail::shared_ptr_deleter(L, index));
+			}
 		}
 
 		void to_lua(lua_State* L, std::shared_ptr<T> const& p)
 		{
-			if (!p) {
-				//detail::value_converter().to_lua(L, null_type());
+			// A null aliasing pointer can still share a Lua-backed control block.
+			if(!p)
+			{
+				lua_pushnil(L);
 				return;
 			}
-
-			if (detail::shared_ptr_deleter* d =
-					std::get_deleter<detail::shared_ptr_deleter>(p))
+			if(detail::shared_ptr_deleter* d = std::get_deleter<detail::shared_ptr_deleter>(p))
 			{
 				d->life_support.push(L);
-			}
-			else
-			{
+			} else {
 				detail::value_converter().to_lua(L, p);
 			}
 		}
@@ -83,7 +80,7 @@ namespace luabind {
 
 	template <class T>
 	struct default_converter<std::shared_ptr<T> const&>
-	  : default_converter<std::shared_ptr<T> >
+		: default_converter<std::shared_ptr<T> >
 	{};
 
 } // namespace luabind

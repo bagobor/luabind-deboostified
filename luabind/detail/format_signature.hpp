@@ -84,23 +84,23 @@ namespace luabind {
     LUABIND_TYPE_TO_STRING(x) \
     LUABIND_TYPE_TO_STRING(unsigned x)
 
-LUABIND_INTEGRAL_TYPE_TO_STRING(char)
-LUABIND_INTEGRAL_TYPE_TO_STRING(short)
-LUABIND_INTEGRAL_TYPE_TO_STRING(int)
-LUABIND_INTEGRAL_TYPE_TO_STRING(long)
+		LUABIND_INTEGRAL_TYPE_TO_STRING(char)
+			LUABIND_INTEGRAL_TYPE_TO_STRING(short)
+			LUABIND_INTEGRAL_TYPE_TO_STRING(int)
+			LUABIND_INTEGRAL_TYPE_TO_STRING(long)
 
-LUABIND_TYPE_TO_STRING(void)
-LUABIND_TYPE_TO_STRING(bool)
-LUABIND_TYPE_TO_STRING(std::string)
-LUABIND_TYPE_TO_STRING(lua_State)
+			LUABIND_TYPE_TO_STRING(void)
+			LUABIND_TYPE_TO_STRING(bool)
+			LUABIND_TYPE_TO_STRING(std::string)
+			LUABIND_TYPE_TO_STRING(lua_State)
 
-LUABIND_TYPE_TO_STRING(luabind::object)
-LUABIND_TYPE_TO_STRING(luabind::argument)
+			LUABIND_TYPE_TO_STRING(luabind::object)
+			LUABIND_TYPE_TO_STRING(luabind::argument)
 
 # undef LUABIND_INTEGRAL_TYPE_TO_STRING
 # undef LUABIND_TYPE_TO_STRING
 
-		template <class Base>
+			template <class Base>
 		struct type_to_string<table<Base> >
 		{
 			static void get(lua_State* L)
@@ -115,17 +115,21 @@ LUABIND_TYPE_TO_STRING(luabind::argument)
 		template <class Signature>
 		void format_signature_aux(lua_State* L, bool first, Signature)
 		{
-			if (!first)
+			if(!first)
 				lua_pushstring(L, ",");
 			type_to_string<typename meta::front<Signature>::type>::get(L);
-			format_signature_aux(L, false, typename meta::pop_front<Signature>::type() );
+			format_signature_aux(L, false, typename meta::pop_front<Signature>::type());
 		}
 
 		template <class Signature>
 		void format_signature(lua_State* L, char const* function, Signature)
 		{
-			//typedef typename mpl::begin<Signature>::type first;
 			using first = typename meta::front<Signature>::type;
+			constexpr size_t ncat = meta::size<Signature>::value * 2 + 2 + (meta::size<Signature>::value == 1 ? 1 : 0);
+
+			// every piece is pushed before the final concat; templated types
+			// push a few extra pieces of their own while being formatted
+			luaL_checkstack(L, static_cast<int>(ncat) + LUA_MINSTACK, "luabind: signature too long to format");
 
 			type_to_string<first>::get(L);
 
@@ -135,12 +139,11 @@ LUABIND_TYPE_TO_STRING(luabind::argument)
 			lua_pushstring(L, "(");
 			format_signature_aux(
 				L
-			  , true
-			  , typename meta::pop_front<Signature>::type()
+				, true
+				, typename meta::pop_front<Signature>::type()
 			);
 			lua_pushstring(L, ")");
-
-			lua_concat(L, static_cast<int>(meta::size<Signature>::value) * 2 + 2);
+			lua_concat(L, static_cast<int>(ncat));
 		}
 
 	} // namespace detail

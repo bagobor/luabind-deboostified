@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os.name }} / ${{ matrix.lua == 'luajit' && 'LuaJIT 2.1' || format('Lua {0}', matrix.lua) }}
+    runs-on: ${{ matrix.os.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - { name: Linux GCC, runner: ubuntu-latest }
+          - { name: macOS Clang, runner: macos-latest }
+          - { name: Windows MSVC, runner: windows-latest }
+        lua: ['5.1.5', '5.2.4', '5.3.6', '5.4.9', '5.5.1', luajit]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up MSVC
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build Lua
+        run: ci/install-lua.sh ${{ matrix.lua }} "$RUNNER_TEMP/lua"
+
+      - name: Build and test luabind
+        run: ci/build-and-test.sh build
+
+  extra:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux Clang / Lua 5.5.1
+            cxx: clang++
+            lua: '5.5.1'
+            build_type: Release
+            # -O2 without -DNDEBUG keeps assertions on.
+            cxxflags: -Wall -Wextra
+            cmake_args: -DCMAKE_CXX_FLAGS_RELEASE=-O2
+          - name: Linux Clang sanitizers / Lua 5.4.9
+            cxx: clang++
+            lua: '5.4.9'
+            build_type: Debug
+            # Lua is instrumented too, so ASan sees luabind misusing a
+            # lua_State inside the Lua library.
+            cflags: -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
+            cxxflags: -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
+            ldflags: -fsanitize=address,undefined
+          - name: Header self-containment / Lua 5.5.1
+            cxx: g++
+            lua: '5.5.1'
+            build_type: Release
+            cmake_args: -DLUABIND_BUILD_TESTING=ON
+    env:
+      CC: ${{ matrix.cxx == 'clang++' && 'clang' || 'gcc' }}
+      CFLAGS: ${{ matrix.cflags }}
+      CXX: ${{ matrix.cxx }}
+      CXXFLAGS: ${{ matrix.cxxflags }}
+      LDFLAGS: ${{ matrix.ldflags }}
+      BUILD_TYPE: ${{ matrix.build_type }}
+      # Leak checks are left off because the suite has not been audited for
+      # intentional leaks.
+      ASAN_OPTIONS: detect_leaks=0
+      UBSAN_OPTIONS: print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build Lua
+        run: ci/install-lua.sh ${{ matrix.lua }} "$RUNNER_TEMP/lua"
+
+      - name: Build and test luabind
+        run: ci/build-and-test.sh build ${{ matrix.cmake_args }}

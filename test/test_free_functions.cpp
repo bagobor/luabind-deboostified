@@ -46,7 +46,7 @@ int f(int x, int y)
 
 int string_length(std::string v)
 {
-	return v.length();
+	return static_cast<int>(v.length());
 }
 
 base* create_base()
