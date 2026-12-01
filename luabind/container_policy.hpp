@@ -25,7 +25,7 @@
 
 #include <luabind/config.hpp>
 #include <luabind/detail/policy.hpp>
-#include <luabind/detail/decorate_type.hpp>  // for decorated_type
+#include <luabind/detail/decorate_type.hpp>  // for decorate_type_t
 #include <luabind/detail/primitives.hpp>  // for null_type (ptr only), etc
 
 namespace luabind {
@@ -44,10 +44,12 @@ namespace luabind {
 
 				T container;
 
+				if(index < 0)
+					index = lua_gettop(L) + index + 1; // lua_absindex is 5.2+
 				lua_pushnil(L);
-				while(lua_next(L, index - 1))
+				while(lua_next(L, index))
 				{
-					container.push_back(converter.apply(L, decorated_type<value_type>(), -1));
+					container.push_back(converter.to_cpp(L, decorate_type_t<value_type>(), -1));
 					lua_pop(L, 1); // pop value
 				}
 
@@ -83,7 +85,7 @@ namespace luabind {
 			void to_lua(lua_State* L, const T& container)
 			{
 				using value_type = typename T::value_type;
-				specialized_converter_policy_n<1, Policies, value_type, lua_to_cpp> converter;
+				specialized_converter_policy_n<1, Policies, value_type, cpp_to_lua> converter;
 
 				lua_newtable(L);
 
@@ -91,7 +93,7 @@ namespace luabind {
 
 				for(const auto& element : container)
 				{
-					converter.apply(L, element);
+					converter.to_lua(L, element);
 					lua_rawseti(L, -2, index);
 					++index;
 				}

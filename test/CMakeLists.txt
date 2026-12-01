@@ -19,6 +19,7 @@ set(TESTS
 	const
 	construction
 	create_in_thread
+	cxx17_regressions
 	def_from_base
 	dynamic_type
 	error_paths

@@ -59,6 +59,12 @@ namespace luabind {
 
 		void to_lua(lua_State* L, std::shared_ptr<T> const& p)
 		{
+			// A null aliasing pointer can still share a Lua-backed control block.
+			if(!p)
+			{
+				lua_pushnil(L);
+				return;
+			}
 			if(detail::shared_ptr_deleter* d = std::get_deleter<detail::shared_ptr_deleter>(p))
 			{
 				d->life_support.push(L);

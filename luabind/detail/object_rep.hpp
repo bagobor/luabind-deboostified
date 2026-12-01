@@ -62,7 +62,10 @@ namespace luabind {
 
 			void set_instance(instance_holder* instance) { m_instance = instance; }
 
-			void add_dependency(lua_State* L, int index);
+			// Keeps the value at patient_index alive as long as the object_rep
+			// userdata at self_index. The reference lives in the userdata's
+			// user value, so the garbage collector can collect cycles.
+			void add_dependency(lua_State* L, int self_index, int patient_index);
 
 			std::pair<void*, int> get_instance(class_id target) const
 			{
@@ -121,7 +124,6 @@ namespace luabind {
 			alignas(lua_userdata_alignment) unsigned char m_instance_buffer[32];
 			std::size_t m_heap_alignment = 0; // non-zero: holder allocated with aligned new
 			class_rep* m_classrep; // the class information about this object's type
-			detail::lua_reference m_dependency_ref; // reference to lua table holding dependency references
 		};
 
 		static_assert(alignof(object_rep) <= alignof(lua_userdata_alignment),

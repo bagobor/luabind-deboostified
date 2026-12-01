@@ -146,6 +146,23 @@ namespace luabind {
 		using type = meta::type_list< R, typename most_derived<Class, WrappedType>::type const&, Args... >;
 	};
 
+	// C++17 makes noexcept part of the function type; strip it.
+	template< typename R, typename... Args, typename WrappedType >
+	struct deduce_signature < R(Args...) noexcept, WrappedType >
+		: deduce_signature < R(Args...), WrappedType > {};
+
+	template< typename R, typename... Args, typename WrappedType >
+	struct deduce_signature < R(*)(Args...) noexcept, WrappedType >
+		: deduce_signature < R(*)(Args...), WrappedType > {};
+
+	template< typename R, typename Class, typename... Args, class WrappedType >
+	struct deduce_signature < R(Class::*)(Args...) noexcept, WrappedType >
+		: deduce_signature < R(Class::*)(Args...), WrappedType > {};
+
+	template< typename R, typename Class, typename... Args, class WrappedType >
+	struct deduce_signature < R(Class::*)(Args...) const noexcept, WrappedType >
+		: deduce_signature < R(Class::*)(Args...) const, WrappedType > {};
+
 	template< typename Signature, typename F, class WrappedType >
 	struct deduce_signature< tagged_function< Signature, F >, WrappedType >
 	{

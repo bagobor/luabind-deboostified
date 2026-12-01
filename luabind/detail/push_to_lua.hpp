@@ -60,10 +60,11 @@ namespace luabind {
 		template<unsigned int PolicyIndex = 1, typename Policies = no_policies, typename T>
 		void push_to_lua(lua_State* L, T&& v)
 		{
-			using value_type = unwrapped_t<remove_const_reference_t<T>>;
+			using wrapper_type = remove_const_reference_t<T>;
+			using value_type = unwrapped_t<wrapper_type>;
 
 			specialized_converter_policy_n<PolicyIndex, Policies, value_type, cpp_to_lua>()
-				.to_lua(L, unwrapped<T>::get(v));
+				.to_lua(L, unwrapped<wrapper_type>::get(v));
 		}
 
 	}
