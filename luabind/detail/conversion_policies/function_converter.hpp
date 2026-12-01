@@ -12,6 +12,11 @@
 
 namespace luabind {
 
+	// make_function.hpp includes this header indirectly (through object.hpp),
+	// so make_function may not be declared yet when this header is parsed.
+	template <class F>
+	object make_function(lua_State* L, F f);
+
 	template <typename R = object>
 	struct function
 	{
@@ -42,13 +47,13 @@ namespace luabind {
 		template< typename T >
 		struct is_function< std::function< T > > : public std::true_type {};
 
-		template< typename R, typename... Args, typename WrappedType >
-		struct deduce_signature <std::function< R(Args...) >, WrappedType >
-		{
-			using type = meta::type_list< R, Args... >;
-		};
-
 	}
+
+	template< typename R, typename... Args, typename WrappedType >
+	struct deduce_signature <std::function< R(Args...) >, WrappedType >
+	{
+		using type = meta::type_list< R, Args... >;
+	};
 
 
 	template <typename F>

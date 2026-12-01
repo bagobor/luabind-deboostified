@@ -141,6 +141,12 @@ endif()
 
 add_library(luabind ${LUABIND_SRCS} ${LUABIND_API} ${LUABIND_DETAIL_API} ${LUABIND_DEFAULT_POLICIES} ${LUABIND_USER_POLICIES})
 target_link_libraries(luabind ${LUA_LIBRARIES} ${LUABIND_EXTRA_LIBS})
+# Consumers of the luabind target build with at least C++17 as well.
+target_compile_features(luabind PUBLIC cxx_std_17)
+if(NOT LUABIND_NO_EXCEPTIONS)
+	# config.hpp disables exceptions unless this is defined.
+	target_compile_definitions(luabind PUBLIC LUABIND_USE_EXCEPTIONS)
+endif()
 
 set_property(TARGET luabind PROPERTY COMPILE_FLAGS ${CMAKE_SHARED_LIBRARY_C_FLAGS})
 set_property(TARGET luabind PROPERTY PROJECT_LABEL "LuaBind Library")

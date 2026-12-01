@@ -3,8 +3,8 @@
 # http://academic.cleardefinition.com/
 # Iowa State University HCI Graduate Program/VRAC
 
-cmake_minimum_required(VERSION 3.0)
-project(LuaBind)
+cmake_minimum_required(VERSION 3.10)
+project(LuaBind CXX C)
 
 set(CPACK_PACKAGE_VERSION_MAJOR "0")
 set(CPACK_PACKAGE_VERSION_MINOR "9")
@@ -15,8 +15,10 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
+# Any Lua 5.1 - 5.4 works. A parent project may set LUA_FOUND (or LUA51_FOUND)
+# together with LUA_INCLUDE_DIRS / LUA_LIBRARIES to supply its own Lua.
 if(NOT LUA_FOUND AND NOT LUA51_FOUND)
-	find_package(Lua51 REQUIRED)
+	find_package(Lua REQUIRED)
 	set(LUA_INCLUDE_DIRS "${LUA_INCLUDE_DIR}")
 endif()
 
@@ -27,17 +29,12 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
 	option(LUABIND_BUILD_DOCS "Build documentation files" OFF)
 	option(LUABIND_BUILD_SHARED "Build luabind as a shared library?" OFF)
 endif()
+option(LUABIND_NO_EXCEPTIONS "Report Lua errors through callbacks instead of C++ exceptions" ON)
 
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-	# Requiring C++11
-	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11")
-endif()
-
-if(MSVC)
-	# Requiring C++11
-#	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /std:c++11")
-#	set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} /std:c++11")
-endif()
+# luabind requires C++17.
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(BUILD_SHARED_LIBS ${LUABIND_BUILD_SHARED})
 if(BUILD_SHARED_LIBS)
