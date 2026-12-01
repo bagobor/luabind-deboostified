@@ -50,16 +50,41 @@ Most of the test suite needs exceptions; the default build runs `test_no_excepti
 
 ## Performance
 
-A call from C++ into a Lua function that calls back into a bound C++ function
-(`call_function<int>(f, 42)`) costs about 20 ns, against about 16 ns for the
-same call written by hand with `lua_pcall`. Measured with
+### This fork vs the base repository
+
+The benchmark calls from C++ into a Lua function that calls back into a bound
+C++ function, `int simple_math(int)`: **cached** keeps the function in a
+`luabind::object` (`call_function<int>(f, 42)`), **lookup** fetches the global
+by name on every call (`call_function<int>(L, "simple_math", 42)`). Median ns
+per call, lower is better:
+
+| | Lua 5.4.9 cached | Lua 5.4.9 lookup | Lua 5.5.1 cached | Lua 5.5.1 lookup |
+|---|---:|---:|---:|---:|
+| [decimad/luabind-deboostified](https://github.com/decimad/luabind-deboostified) (base, `87897cf`) | 21.1 | 22.9 | 20.0 | 23.2 |
+| this fork, default (no exceptions) | 20.0 | 23.6 | 19.0 | 21.1 |
+| this fork, with C++ exceptions | 20.1 | 23.6 | 18.9 | 22.1 |
+| hand-written `lua_pcall`, for reference | 16.3 | | 15.6 | |
+
+The fork is about 5% faster on cached calls. Looked up by name it is 9% faster
+on Lua 5.5.1, and 3% slower on Lua 5.4.9, although that path runs the same code
+plus the speed-up; the difference repeats across runs and is most likely code
+layout. Both error modes cost the same on a call that succeeds.
+
+Measured with
 [cpp2lua-buindings-battle](https://github.com/bagobor/cpp2lua-buindings-battle)
-on Lua 5.4.9, Apple M5, Apple clang `-O3`; both error modes cost the same.
+on an Apple M5 (macOS 27, Apple clang 21, `-O3`), fork master `b1cc29f`; each
+binding ran 8 to 10 times in turn and the table shows the median. The base no
+longer compiles with current compilers, so it was built with three compile-only
+fixes (a missing include, a call to a `detail::push` that no longer exists, a template
+specialization in the wrong namespace) and the benchmark's `lua_resume` patch
+for Lua 5.4+.
+
+### Build settings
 
 Most of a call is spent in Lua's own API functions (`lua_gettop`, `lua_pcall`,
 `lua_tointeger`, ...), so how Lua and your program are built matters more than
 anything luabind can do. Speed-ups over a plain `-O3` build, for the whole
-program including Lua:
+program including Lua (Lua 5.4.9):
 
 | Build | `call_function` on a cached function | looked up by name | hand-written `lua_pcall` |
 |---|---:|---:|---:|
