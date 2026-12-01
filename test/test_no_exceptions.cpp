@@ -35,6 +35,13 @@ namespace {
 		last_error = message ? message : "";
 	}
 
+	// An error callback may take the error object off the stack itself.
+	void on_error_pop(lua_State* L)
+	{
+		++error_calls;
+		lua_pop(L, 1);
+	}
+
 	void on_cast_failed(lua_State*, luabind::type_id const&)
 	{
 		++cast_failed_calls;
@@ -148,12 +155,25 @@ void test_main(lua_State* L)
 	TEST_CHECK(cast_failed_calls == 2);
 	TEST_CHECK(lua_gettop(L) == top);
 
+	// The caller's stack stays intact when the error callback pops the error
+	// object, for calls with and without a result.
+	set_error_callback(&on_error_pop);
+	lua_pushliteral(L, "caller's value");
+	TEST_CHECK(call_function<int>(L, "fails") == 0);
+	call_function<void>(L, "fails");
+	TEST_CHECK(call_function<int>(fails) == 0);
+	TEST_CHECK(error_calls == 7);
+	TEST_CHECK(lua_gettop(L) == top + 1);
+	TEST_CHECK(lua_isstring(L, -1) && std::strcmp(lua_tostring(L, -1), "caller's value") == 0);
+	lua_pop(L, 1);
+	set_error_callback(&on_error);
+
 	// Without callbacks the error is printed to stderr; the call still returns.
 	set_error_callback(nullptr);
 	set_cast_failed_callback(nullptr);
 	TEST_CHECK(call_function<int>(L, "fails") == 0);
 	TEST_CHECK(call_function<int>(L, "returns_string") == 0);
-	TEST_CHECK(error_calls == 4);
+	TEST_CHECK(error_calls == 7);
 	TEST_CHECK(cast_failed_calls == 2);
 	TEST_CHECK(lua_gettop(L) == top);
 }

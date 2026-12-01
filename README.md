@@ -48,6 +48,37 @@ exceptions instead, configure with `-DLUABIND_NO_EXCEPTIONS=OFF`, or define
 `LUABIND_USE_EXCEPTIONS` for the library and every file that includes luabind.
 Most of the test suite needs exceptions; the default build runs `test_no_exceptions`.
 
+## Performance
+
+A call from C++ into a Lua function that calls back into a bound C++ function
+(`call_function<int>(f, 42)`) costs about 20 ns, against about 16 ns for the
+same call written by hand with `lua_pcall`. Measured with
+[cpp2lua-buindings-battle](https://github.com/bagobor/cpp2lua-buindings-battle)
+on Lua 5.4.9, Apple M5, Apple clang `-O3`; both error modes cost the same.
+
+Most of a call is spent in Lua's own API functions (`lua_gettop`, `lua_pcall`,
+`lua_tointeger`, ...), so how Lua and your program are built matters more than
+anything luabind can do. Speed-ups over a plain `-O3` build, for the whole
+program including Lua:
+
+| Build | `call_function` on a cached function | looked up by name | hand-written `lua_pcall` |
+|---|---:|---:|---:|
+| Link-time optimization (thin LTO) | −18% | −22 to −25% | −17% |
+| Profile-guided optimization | −21% | −29% | −13% |
+| LTO and PGO together | −34% (20.0 → 13.2 ns) | −44 to −47% (23.5 → 13.1 ns) | −28% (16.1 → 11.7 ns) |
+
+- **LTO** lets the compiler inline Lua's API into luabind's call paths. Build Lua
+  with LTO as well, from source or as part of your project; linking a prebuilt
+  Lua library loses most of the gain. With CMake:
+  `-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON` on every target, Lua included.
+- **PGO** helps luabind more than hand-written code, bringing it within about
+  1.5 ns of `lua_pcall` together with LTO. The numbers above come from a profile
+  of the benchmark itself, so they are a best case; train on your own workload.
+  With Clang: build with `-fprofile-instr-generate`, run, merge the profile with
+  `llvm-profdata merge -o app.profdata *.profraw`, then rebuild with
+  `-fprofile-instr-use=app.profdata`. GCC uses `-fprofile-generate` and
+  `-fprofile-use`.
+
 ## About this fork
 
 Create Lua bindings for your C++ code easily - my improvements
