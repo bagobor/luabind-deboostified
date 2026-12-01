@@ -36,10 +36,11 @@ namespace luabind {
 				default:           lua_pushfstring(L, "%s: %p", luaL_typename(L, 1), lua_topointer(L, 1)); break;
 				}
 			}
-			else if(!lua_isstring(L, -1)) {
+#endif
+			// Lua 5.1 and 5.2 accept any value from __tostring.
+			if(!lua_isstring(L, -1)) {
 				return luaL_error(L, "'__tostring' must return a string");
 			}
-#endif
 			return 1;
 		}
 
