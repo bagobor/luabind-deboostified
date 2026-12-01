@@ -31,6 +31,16 @@
 #include <luabind/detail/call_shared.hpp>
 #include <luabind/detail/stack_utils.hpp>
 
+// Define LUABIND_DEBUG_STACK to 1 to check the stack bookkeeping that the
+// call paths skip in release builds.
+#ifndef LUABIND_DEBUG_STACK
+# ifdef NDEBUG
+#  define LUABIND_DEBUG_STACK 0
+# else
+#  define LUABIND_DEBUG_STACK 1
+# endif
+#endif
+
 namespace luabind
 {
 	namespace adl {
@@ -105,18 +115,21 @@ namespace luabind
 		{
 			template< typename... Args >
 			static void call(lua_State* L, Args&&... args) {
-				int top = lua_gettop(L);
+				// lua_pcall leaves exactly nresults values, or the error object,
+				// so pcall needs no lua_gettop bookkeeping; resume may leave more.
+				[[maybe_unused]] int const top = (Function == &detail::pcall && !LUABIND_DEBUG_STACK) ? 0 : lua_gettop(L);
 
 				push_arguments<PolicyList, 1>(L, std::forward<Args>(args)...);
 
-				if(Function(L, sizeof...(Args), 0)) {
-					if(Function == &detail::pcall) {
-						assert(lua_gettop(L) == static_cast<int>(top - NumParams + 1));
-					}
+				const bool failed = Function(L, sizeof...(Args), 0) != 0;
+				if(Function == &detail::pcall) {
+					assert(!LUABIND_DEBUG_STACK || lua_gettop(L) == static_cast<int>(top - NumParams + (failed ? 1 : 0)));
+				}
+				if(failed) {
 					call_error(L);
 				}
 				// pops the return values from the function call
-				stack_pop pop(L, lua_gettop(L) - top + NumParams);
+				stack_pop pop(L, Function == &detail::pcall ? (failed ? 1 : 0) : lua_gettop(L) - top + NumParams);
 			}
 		};
 
@@ -125,19 +138,20 @@ namespace luabind
 		{
 			template< typename... Args >
 			static Ret call(lua_State* L, Args&&... args) {
-				int top = lua_gettop(L);
+				// See the void overload: after pcall exactly one value is left.
+				[[maybe_unused]] int const top = (Function == &detail::pcall && !LUABIND_DEBUG_STACK) ? 0 : lua_gettop(L);
 
 				push_arguments<PolicyList, 1>(L, std::forward<Args>(args)...);
 
 				const bool failed = Function(L, sizeof...(Args), 1) != 0;
+				if(Function == &detail::pcall) {
+					assert(!LUABIND_DEBUG_STACK || lua_gettop(L) == static_cast<int>(top - NumParams + 1));
+				}
 				if(failed) {
-					if(Function == &detail::pcall) {
-						assert(lua_gettop(L) == static_cast<int>(top - NumParams + 1));
-					}
 					call_error(L);
 				}
 				// pops the return values from the function call
-				stack_pop pop(L, lua_gettop(L) - top + NumParams);
+				stack_pop pop(L, Function == &detail::pcall ? 1 : lua_gettop(L) - top + NumParams);
 #ifdef LUABIND_NO_EXCEPTIONS
 				if(failed) return failed_call_result<Ret>();
 #endif

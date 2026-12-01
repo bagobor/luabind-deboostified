@@ -45,9 +45,8 @@ namespace luabind {
 		{
 			invoke_context()
 				: best_score((std::numeric_limits<int>::max)())
-				//This need to avoid static analyzer's treats
-				, candidates{ nullptr,nullptr,nullptr,nullptr,nullptr,
-							 nullptr,nullptr,nullptr,nullptr,nullptr }
+				// candidates is only read below candidate_index, so it is left
+				// uninitialized: this runs on every call into C++.
 				, candidate_index(0)
 			{}
 

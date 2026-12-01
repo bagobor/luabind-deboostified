@@ -29,22 +29,7 @@
 namespace luabind {
 	namespace detail {
 
-		int pcall(lua_State *L, int nargs, int nresults)
-		{
-			pcall_callback_fun e = get_pcall_callback();
-			int en = 0;
-			if(e)
-			{
-				int base = lua_gettop(L) - nargs;
-				e(L);
-				lua_insert(L, base);  // push pcall_callback under chunk and args
-				en = base;
-			}
-			int result = lua_pcall(L, nargs, nresults, en);
-			if(en)
-				lua_remove(L, en);  // remove pcall_callback
-			return result;
-		}
+		// pcall() lives in error.cpp, next to the callback it reads on every call.
 
 		int resume_impl(lua_State *L, int nargs, int nresults)
 		{

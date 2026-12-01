@@ -23,6 +23,7 @@
 #define LUABIND_BUILDING
 
 #include <luabind/error.hpp>
+#include <luabind/detail/pcall.hpp>
 #ifndef LUA_INCLUDE_HPP_INCLUDED
 #include <luabind/lua_include.hpp>
 #endif
@@ -91,6 +92,29 @@ namespace luabind {
 	pcall_callback_fun get_pcall_callback()
 	{
 		return pcall_callback;
+	}
+
+	namespace detail {
+
+		// Here rather than in pcall.cpp so the callback is read directly: this
+		// runs on every call from C++ into Lua.
+		int pcall(lua_State *L, int nargs, int nresults)
+		{
+			pcall_callback_fun e = pcall_callback;
+			int en = 0;
+			if(e)
+			{
+				int base = lua_gettop(L) - nargs;
+				e(L);
+				lua_insert(L, base);  // push pcall_callback under chunk and args
+				en = base;
+			}
+			int result = lua_pcall(L, nargs, nresults, en);
+			if(en)
+				lua_remove(L, en);  // remove pcall_callback
+			return result;
+		}
+
 	}
 
 }
