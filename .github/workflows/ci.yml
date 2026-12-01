@@ -50,16 +50,14 @@ jobs:
             lua: '5.5.1'
             build_type: Release
             # -O2 without -DNDEBUG keeps assertions on.
-            cmake_args: >-
-              "-DCMAKE_CXX_FLAGS=-Wall -Wextra"
-              -DCMAKE_CXX_FLAGS_RELEASE=-O2
+            cxxflags: -Wall -Wextra
+            cmake_args: -DCMAKE_CXX_FLAGS_RELEASE=-O2
           - name: Linux Clang sanitizers / Lua 5.4.9
             cxx: clang++
             lua: '5.4.9'
             build_type: Debug
-            cmake_args: >-
-              "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
-              -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined
+            cxxflags: -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
+            ldflags: -fsanitize=address,undefined
           - name: Header self-containment / Lua 5.5.1
             cxx: g++
             lua: '5.5.1'
@@ -67,6 +65,8 @@ jobs:
             cmake_args: -DLUABIND_BUILD_TESTING=ON
     env:
       CXX: ${{ matrix.cxx }}
+      CXXFLAGS: ${{ matrix.cxxflags }}
+      LDFLAGS: ${{ matrix.ldflags }}
       BUILD_TYPE: ${{ matrix.build_type }}
       # Lua itself is not instrumented; leak checks are left off because the
       # suite has not been audited for intentional leaks.
@@ -79,4 +79,4 @@ jobs:
         run: ci/install-lua.sh ${{ matrix.lua }} "$RUNNER_TEMP/lua"
 
       - name: Build and test luabind
-        run: eval ci/build-and-test.sh build ${{ matrix.cmake_args }}
+        run: ci/build-and-test.sh build ${{ matrix.cmake_args }}
