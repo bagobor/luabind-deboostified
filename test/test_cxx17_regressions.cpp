@@ -164,6 +164,30 @@ void test_main(lua_State* L)
 	TEST_CHECK(owner_destroyed);
 	TEST_CHECK(!order_violated);
 
+	// A dependency added inside a coroutine that is collected before the
+	// nurse: the dependency table must not be released through the dead
+	// coroutine (ASan catches this).
+	owner_destroyed = false;
+	DOSTRING(L,
+		"local function run()\n"
+		"  local co = coroutine.create(function()\n"
+		"    local u = user()\n"
+		"    u:set_owner(owner())\n"
+		"    held_user = u\n"
+		"  end)\n"
+		"  assert(coroutine.resume(co))\n"
+		"end\n"
+		"run()\n"
+		"run = nil\n"
+		"collectgarbage()\n"
+		"collectgarbage()\n"
+		"held_user = nil\n"
+		"collectgarbage()\n"
+		"collectgarbage()\n"
+		"collectgarbage()\n");
+	TEST_CHECK(owner_destroyed);
+	TEST_CHECK(!order_violated);
+
 	// The child keeps its parent alive while the child is reachable.
 	DOSTRING(L,
 		"held = parent():get_child()\n"

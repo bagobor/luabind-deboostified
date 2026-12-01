@@ -24,6 +24,7 @@
 
 #include <luabind/detail/object_rep.hpp>
 #include <luabind/detail/class_rep.hpp>
+#include <luabind/get_main_thread.hpp>
 
 #if LUA_VERSION_NUM < 502
 # define lua_getuservalue lua_getfenv
@@ -61,8 +62,14 @@ namespace luabind {
 
 			if(!m_dependency_ref.is_valid())
 			{
+				// Hold the reference through the main thread: L may be a
+				// coroutine that is collected before this object, and the
+				// destructor releases the reference.
+				lua_State* main_thread = get_main_thread(L);
 				lua_newtable(L);
-				m_dependency_ref.set(L);
+				lua_checkstack(main_thread, 1);
+				lua_xmove(L, main_thread, 1);
+				m_dependency_ref.set(main_thread);
 			}
 			m_dependency_ref.get(L);
 

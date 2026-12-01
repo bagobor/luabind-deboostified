@@ -56,6 +56,9 @@ jobs:
             cxx: clang++
             lua: '5.4.9'
             build_type: Debug
+            # Lua is instrumented too, so ASan sees luabind misusing a
+            # lua_State inside the Lua library.
+            cflags: -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
             cxxflags: -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
             ldflags: -fsanitize=address,undefined
           - name: Header self-containment / Lua 5.5.1
@@ -64,12 +67,14 @@ jobs:
             build_type: Release
             cmake_args: -DLUABIND_BUILD_TESTING=ON
     env:
+      CC: ${{ matrix.cxx == 'clang++' && 'clang' || 'gcc' }}
+      CFLAGS: ${{ matrix.cflags }}
       CXX: ${{ matrix.cxx }}
       CXXFLAGS: ${{ matrix.cxxflags }}
       LDFLAGS: ${{ matrix.ldflags }}
       BUILD_TYPE: ${{ matrix.build_type }}
-      # Lua itself is not instrumented; leak checks are left off because the
-      # suite has not been audited for intentional leaks.
+      # Leak checks are left off because the suite has not been audited for
+      # intentional leaks.
       ASAN_OPTIONS: detect_leaks=0
       UBSAN_OPTIONS: print_stacktrace=1
     steps:
